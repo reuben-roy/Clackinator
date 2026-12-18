@@ -6,7 +6,7 @@ version=${1:?usage: package_direct_release.sh VERSION PREVIOUS_BUILD}
 previous=${2:?supply the highest previously allocated build number}
 identity=${DEVELOPER_ID_APPLICATION:?set Developer ID Application signing identity}
 profile=${NOTARY_KEYCHAIN_PROFILE:?set notarytool Keychain profile}
-[[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ && "$previous" =~ ^[0-9]+$ ]]
+[[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ && "$previous" =~ ^[0-9]+$ ]] || { echo "Validation failed at $0:$LINENO" >&2; exit 1; }
 account=com.clackinator.direct
 derived="$PWD/build/DirectDerivedData"
 bin="$derived/SourcePackages/artifacts/sparkle/Sparkle/bin"
@@ -28,8 +28,8 @@ ditto "$derived/Build/Products/Release/Clackinator.app" "$app"
 info() { plutil -extract "$1" raw "$app/Contents/Info.plist"; }
 build=$(info CFBundleVersion)
 [[ "$build" =~ ^[0-9]+$ && "$build" -gt "$previous" ]] || { echo "Build $build must exceed $previous" >&2; exit 1; }
-[[ $(info CFBundleShortVersionString) == "$version" && $(info CFBundleIdentifier) == "$account" ]]
-[[ $("$bin/generate_keys" --account "$account" -p) == "$(info SUPublicEDKey)" ]]
+[[ $(info CFBundleShortVersionString) == "$version" && $(info CFBundleIdentifier) == "$account" ]] || { echo "Validation failed at $0:$LINENO" >&2; exit 1; }
+[[ $("$bin/generate_keys" --account "$account" -p) == "$(info SUPublicEDKey)" ]] || { echo "Validation failed at $0:$LINENO" >&2; exit 1; }
 ./script/check_update_channels.sh "$app" direct
 
 sign() { codesign --force --sign "$identity" --options runtime --timestamp "$1"; }
@@ -65,7 +65,7 @@ spctl -a -vv -t open --context context:primary-signature "$dmg"
 hdiutil verify "$dmg"
 hdiutil attach -readonly -nobrowse -mountpoint "$work/mounted" "$dmg"
 trap 'hdiutil detach "$work/mounted"' EXIT
-[[ $(readlink "$work/mounted/Applications") == /Applications ]]
+[[ $(readlink "$work/mounted/Applications") == /Applications ]] || { echo "Validation failed at $0:$LINENO" >&2; exit 1; }
 mounted="$work/mounted/Clackinator.app"
 codesign --verify --deep --strict "$mounted"
 xcrun stapler validate "$mounted"
