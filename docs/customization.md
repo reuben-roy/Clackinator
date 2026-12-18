@@ -53,8 +53,8 @@ Only keep behavior channel-specific when it is required by distribution constrai
 
 | Channel | Reason to differ |
 | --- | --- |
-| Direct | Can prefer listen-only event tap and Developer ID distribution |
-| App Store | Should prefer sandbox-compatible monitor behavior and App Store validation constraints |
+| Direct | Uses Developer ID distribution |
+| App Store | Requires sandboxed background-input and App Store validation checks |
 
 If a feature can work in both channels, put it in core and gate only the permission/capability edge.
 

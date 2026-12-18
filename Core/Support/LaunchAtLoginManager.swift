@@ -14,11 +14,13 @@ public final class LaunchAtLoginManager: LaunchAtLoginManaging {
     private init() {}
 
     public func isEnabled() -> Bool {
+        guard ClackinatorLifecycle.allowsLoginItem else { return false }
         let status = SMAppService.mainApp.status
         return status == .enabled || status == .requiresApproval
     }
 
     public func update(enabled: Bool) throws {
+        guard ClackinatorLifecycle.allowsLoginItem else { throw CocoaError(.featureUnsupported) }
         if enabled {
             try SMAppService.mainApp.register()
         } else {

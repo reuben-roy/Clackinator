@@ -60,14 +60,20 @@ public struct SettingsWindowView: View {
     }
 
     private var permissionSection: some View {
-        SettingsCard(title: "Keyboard Access", subtitle: coordinator.permissionStatus.summary) {
+        SettingsCard(title: "Keyboard Access", subtitle: coordinator.permissionGuidance) {
+            Text(coordinator.copyDescription)
+                .font(.caption.weight(.medium))
             Text("Input Monitoring lets Clackinator play sounds in other apps. Key presses are processed on this Mac and never saved.")
                 .font(.callout)
             HStack {
-                if coordinator.permissionStatus != .granted {
+                if coordinator.permissionStatus == .unknown && coordinator.canRequestAccess {
                     Button("Request Access") { coordinator.requestKeyboardAccess() }
+                } else if coordinator.canRequestAccess {
+                    Button("Open Input Monitoring") { coordinator.openPrivacySettings() }
                 }
-                Button("Privacy Settings") { coordinator.openPrivacySettings() }
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                }
                 Spacer()
                 Button("Reconnect") { coordinator.reconnect() }
             }
@@ -159,6 +165,7 @@ public struct SettingsWindowView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Toggle("Enable keyboard sounds", isOn: $coordinator.isEnabled)
                 Toggle("Launch at login", isOn: $coordinator.launchAtLoginEnabled)
+                    .disabled(!ClackinatorLifecycle.allowsLoginItem)
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -182,7 +189,7 @@ public struct SettingsWindowView: View {
     }
 
     private var statusSection: some View {
-        SettingsCard(title: "Troubleshooting", subtitle: "If sounds stop, check the output device and try Reconnect. macOS may block keyboard events during secure input.") {
+        SettingsCard(title: "Troubleshooting", subtitle: "Preview checks audio only. To test background input, click Reconnect, press Tab in another app, then check Status here. Secure input may block events.") {
             VStack(alignment: .leading, spacing: 10) {
                 runtimeRow(label: "Channel", value: coordinator.channel.displayName)
                 runtimeRow(label: "Backend", value: coordinator.backendSummary)

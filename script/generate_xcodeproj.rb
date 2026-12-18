@@ -7,6 +7,8 @@ ROOT = File.expand_path('..', __dir__)
 PROJECT_PATH = File.join(ROOT, 'Clackinator.xcodeproj')
 LEGACY_PROJECT_PATH = File.join(ROOT, 'KeyTok.xcodeproj')
 
+lockfile = File.join(PROJECT_PATH, 'project.xcworkspace/xcshareddata/swiftpm/Package.resolved')
+pins = File.read(lockfile) if File.exist?(lockfile)
 [PROJECT_PATH, LEGACY_PROJECT_PATH].uniq.each do |path|
   FileUtils.rm_rf(path)
 end
@@ -57,6 +59,7 @@ file_refs = {}
   ],
   core_app_group => %w[
     ClackinatorCoordinator.swift
+    ClackinatorLifecycle.swift
     SettingsWindowController.swift
   ],
   core_audio_group => %w[
@@ -136,6 +139,7 @@ test_target = project.new_target(:unit_test_bundle, 'ClackinatorCoreTests', :osx
 
 core_source_files = %w[
   App/ClackinatorCoordinator.swift
+  App/ClackinatorLifecycle.swift
   App/SettingsWindowController.swift
   Audio/AudioPlaybackEngine.swift
   Audio/CustomSoundPackStore.swift
@@ -204,7 +208,7 @@ common_target_settings = {
   'MACOSX_DEPLOYMENT_TARGET' => '14.0',
   'SWIFT_VERSION' => '5.0',
   'MARKETING_VERSION' => '1.0',
-  'CURRENT_PROJECT_VERSION' => '3',
+  'CURRENT_PROJECT_VERSION' => '4',
   'CLANG_ENABLE_MODULES' => 'YES',
   'ENABLE_HARDENED_RUNTIME' => 'YES',
   'SWIFT_STRICT_CONCURRENCY' => 'minimal'
@@ -232,6 +236,8 @@ end
 
 direct_target.build_configurations.each do |configuration|
   configuration.build_settings.merge!(common_target_settings)
+  configuration.build_settings['MARKETING_VERSION'] = '1.0'
+  configuration.build_settings['CURRENT_PROJECT_VERSION'] = '6'
   configuration.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.clackinator.direct'
   configuration.build_settings['PRODUCT_NAME'] = 'Clackinator'
   configuration.build_settings['GENERATE_INFOPLIST_FILE'] = 'NO'
@@ -279,6 +285,18 @@ test_target.build_configurations.each do |configuration|
 end
 
 app_store_target.product_reference.name = 'Clackinator (App Store).app'
+sparkle = project.new(Xcodeproj::Project::Object::XCRemoteSwiftPackageReference)
+sparkle.repositoryURL = 'https://github.com/sparkle-project/Sparkle'
+sparkle.requirement = { 'kind' => 'exactVersion', 'version' => '2.11.0' }
+project.root_object.package_references << sparkle
+product = project.new(Xcodeproj::Project::Object::XCSwiftPackageProductDependency)
+product.package = sparkle
+product.product_name = 'Sparkle'
+direct_target.package_product_dependencies << product
+link = project.new(Xcodeproj::Project::Object::PBXBuildFile)
+link.product_ref = product
+direct_target.frameworks_build_phase.files << link
+
 project.predictabilize_uuids
 
 def save_scheme(project_path, scheme_name, build_targets:, launch_target: nil, test_target: nil)
@@ -314,3 +332,7 @@ save_scheme(
 )
 
 project.save
+if pins
+  FileUtils.mkdir_p(File.dirname(lockfile))
+  File.write(lockfile, pins)
+end
