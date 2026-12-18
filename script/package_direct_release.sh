@@ -64,13 +64,20 @@ mv "$dmg.json" "$work/image.json"
 spctl -a -vv -t open --context context:primary-signature "$dmg"
 hdiutil verify "$dmg"
 hdiutil attach -readonly -nobrowse -mountpoint "$work/mounted" "$dmg"
-trap 'hdiutil detach "$work/mounted"' EXIT
+detach_image() {
+  for delay in 1 2 4; do
+    hdiutil detach "$work/mounted" && return 0
+    sleep "$delay"
+  done
+  hdiutil detach "$work/mounted"
+}
+trap detach_image EXIT
 [[ $(readlink "$work/mounted/Applications") == /Applications ]] || { echo "Validation failed at $0:$LINENO" >&2; exit 1; }
 mounted="$work/mounted/Clackinator.app"
 codesign --verify --deep --strict "$mounted"
 xcrun stapler validate "$mounted"
 spctl -a -vv -t execute "$mounted"
-hdiutil detach "$work/mounted"
+detach_image
 trap - EXIT
 
 url="https://github.com/reuben-roy/Clackinator/releases/download/v$version/"
