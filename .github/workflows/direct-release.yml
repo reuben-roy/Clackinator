@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Published direct version, e.g. 1.1"
+        description: "Published direct version, e.g. 1.0"
         required: true
       build:
         description: "Expected CFBundleVersion"
@@ -27,7 +27,7 @@ jobs:
           base=https://github.com/reuben-roy/Clackinator/releases
           image="ClackinatorDirect-$VERSION.dmg"
           curl -fsSL "$base/latest/download/appcast.xml" -o appcast.xml
-          curl -fsSL "$base/download/v$VERSION/$image" -o "$image"
+          curl -fsSL "$base/download/v$VERSION-build.$BUILD/$image" -o "$image"
           swift script/verify_appcast.swift appcast.xml "$image" "$VERSION" "$BUILD"
           xcrun stapler validate "$image"
           spctl -a -vv -t open --context context:primary-signature "$image"

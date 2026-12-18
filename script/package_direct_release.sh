@@ -80,7 +80,7 @@ spctl -a -vv -t execute "$mounted"
 detach_image
 trap - EXIT
 
-url="https://github.com/reuben-roy/Clackinator/releases/download/v$version/"
+url="https://github.com/reuben-roy/Clackinator/releases/download/v$version-build.$build/"
 "$bin/generate_appcast" --account "$account" --download-url-prefix "$url" "$export_dir"
 "$bin/sign_update" --account "$account" --verify "$feed"
 swift script/verify_appcast.swift "$feed" "$dmg" "$version" "$build"

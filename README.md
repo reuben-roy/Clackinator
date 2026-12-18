@@ -6,7 +6,7 @@ Clackinator is a native macOS menu bar utility that plays mechanical-style keybo
 
 ## Direct updates
 
-Version 1.0 requires one manual upgrade. Starting in 1.1, use **Check for Updates…** in the menu bar. Periodic checks are optional and off by default. The [privacy policy](docs/privacy.md) describes GitHub requests. The Mac App Store build uses Apple’s update system.
+If your menu has no update button, [download the latest DMG](https://github.com/reuben-roy/Clackinator/releases/latest) and install it once. Starting with version 1.0 build 6, use **Check for Updates…** in the menu bar. Periodic checks are optional and off by default. The [privacy policy](docs/privacy.md) describes GitHub requests. The Mac App Store build uses Apple’s update system.
 
 ## Building from source
 

@@ -236,8 +236,8 @@ end
 
 direct_target.build_configurations.each do |configuration|
   configuration.build_settings.merge!(common_target_settings)
-  configuration.build_settings['MARKETING_VERSION'] = '1.1'
-  configuration.build_settings['CURRENT_PROJECT_VERSION'] = '5'
+  configuration.build_settings['MARKETING_VERSION'] = '1.0'
+  configuration.build_settings['CURRENT_PROJECT_VERSION'] = '6'
   configuration.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.clackinator.direct'
   configuration.build_settings['PRODUCT_NAME'] = 'Clackinator'
   configuration.build_settings['GENERATE_INFOPLIST_FILE'] = 'NO'

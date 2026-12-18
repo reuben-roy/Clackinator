@@ -35,7 +35,7 @@ func field(_ path: String) -> String {
           nodes.count == 1, let value = nodes.first?.stringValue else { fail("Missing or ambiguous \(path)") }
     return value
 }
-let expected = "https://github.com/reuben-roy/Clackinator/releases/download/v\(version)/ClackinatorDirect-\(version).dmg"
+let expected = "https://github.com/reuben-roy/Clackinator/releases/download/v\(version)-build.\(build)/ClackinatorDirect-\(version).dmg"
 guard field("sparkle:bundleIdentifier") == "com.clackinator.direct",
       field("item/sparkle:version") == build,
       field("item/sparkle:shortVersionString") == version,
