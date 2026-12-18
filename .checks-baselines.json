@@ -1,0 +1,8 @@
+{
+  "baselines": [
+    {
+      "path": ".swiftlint.baseline",
+      "initial_sha256": "9357d1cc22a12acac170d8476f37789bd4d13da7c1e6b13cf084ae8e7aecf725"
+    }
+  ]
+}

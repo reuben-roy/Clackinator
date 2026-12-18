@@ -1,0 +1,79 @@
+{
+  "auto_mutations": [],
+  "discovery": [
+    {
+      "check": "swift-test",
+      "run": [
+        "scripts/native",
+        "discover"
+      ],
+      "pattern": "^\\s*(ClackinatorCoreTests/\\w+/test\\w+\\(\\))$"
+    }
+  ],
+  "protect": [
+    "scripts/native",
+    "script/generate_xcodeproj.rb",
+    "Clackinator.xcodeproj/*",
+    "Config/PrivacyInfo.xcprivacy"
+  ],
+  "review": [
+    "script/*",
+    "Homebrew/*",
+    "Config/*",
+    "Core/Input/*",
+    "Core/Models/KeyEvent.swift",
+    "Core/Support/KeyboardPermissionManager.swift",
+    "docs/privacy.md"
+  ],
+  "tests": [
+    "Tests/*"
+  ],
+  "coverage": {},
+  "mutations": [
+    {
+      "name": "Rebuild a stopped audio engine",
+      "path": "Core/Audio/AudioPlaybackEngine.swift",
+      "before": "if engine?.isRunning == true { return true }",
+      "after": "if engine != nil { return true }",
+      "expect": "Stopped engine did not recover",
+      "check": "swift-test"
+    },
+    {
+      "name": "Roll back silent imports on disk",
+      "path": "Core/Audio/SoundPackCatalog.swift",
+      "before": "try? customStore.deletePack(id: record.id)",
+      "after": "_ = record.id",
+      "expect": "Silent import left a saved record",
+      "check": "swift-test"
+    },
+    {
+      "name": "Stop monitoring on shutdown",
+      "path": "Core/App/ClackinatorCoordinator.swift",
+      "before": "audioEngine.reset()\n        keyboardEventSource?.stop()\n        keyboardEventSource = nil\n    }\n\n    @discardableResult",
+      "after": "audioEngine.reset()\n        keyboardEventSource = nil\n    }\n\n    @discardableResult",
+      "expect": "Monitoring survived shutdown",
+      "check": "swift-test"
+    }
+  ],
+  "journeys": [
+    {
+      "name": "Rebuild a stopped audio engine",
+      "check": "swift-test",
+      "evidence": "tests.txt"
+    },
+    {
+      "name": "Roll back silent imports on disk",
+      "check": "swift-test",
+      "evidence": "tests.txt"
+    },
+    {
+      "name": "Stop monitoring on shutdown",
+      "check": "swift-test",
+      "evidence": "tests.txt"
+    }
+  ],
+  "exceptions": {
+    "secrets": "The scanner checks staged changes and commit history, not untracked probes.",
+    "native-build": "Xcode compiles only registered files. A new probe file would be ignored by both schemes."
+  }
+}

@@ -1,0 +1,24 @@
+strict: true
+opt_in_rules:
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - fatal_error_message
+  - first_where
+  - contains_over_first_not_nil
+  - empty_count
+  - sorted_first_last
+  - redundant_nil_coalescing
+  - toggle_bool
+excluded:
+  - .build
+  - vendor
+included:
+  - Core
+  - App
+  - Tests
+custom_rules:
+  keyboard_privacy:
+    included: '.*(Core|App)/.*\.swift'
+    regex: '(\.\s*characters(IgnoringModifiers)?\b|keyboardGetUnicodeString|CGEventKeyboardGetUnicodeString|\b(URLSession|NSURLConnection|NWConnection|AVAudioRecorder|NSLog|print|debugPrint|dump)\b|\\\([^)]*\b(keyCode|keyEvent|event)\b)'
+    message: "Keep text extraction, event logs, recording and networking out of Clackinator."
+    severity: error
