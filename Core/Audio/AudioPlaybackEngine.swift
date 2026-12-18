@@ -144,13 +144,14 @@ public final class AudioPlaybackEngine {
         }
 
         engine = graph
+        let resetCurrentGraph: @MainActor @Sendable () -> Void = { [weak self, weak graph] in
+            guard let self, let graph, self.engine === graph else { return }
+            self.reset()
+        }
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: graph, queue: nil
-        ) { [weak self, weak graph] _ in
-            Task { @MainActor [weak self, weak graph] in
-                guard let self, let graph, self.engine === graph else { return }
-                self.reset()
-            }
+        ) { _ in
+            Task { @MainActor in resetCurrentGraph() }
         }
         do {
             try startEngine(graph)
