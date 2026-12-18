@@ -4,13 +4,17 @@ Clackinator is a native macOS menu bar utility that plays mechanical-style keybo
 
 [Setup and troubleshooting](docs/support.md) · [Privacy policy](docs/privacy.md)
 
+## Direct updates
+
+Version 1.0 requires one manual upgrade. Starting in 1.1, use **Check for Updates…** in the menu bar. Periodic checks are optional and off by default. The [privacy policy](docs/privacy.md) describes GitHub requests. The Mac App Store build uses Apple’s update system.
+
 ## Building from source
 
 The repository contains two targets sharing one framework:
 
 | Target | Bundle ID | Distribution |
 |--------|-----------|--------------|
-| `ClackinatorDirect` | `com.clackinator.direct` | Developer ID signing, Homebrew cask, notarized zip |
+| `ClackinatorDirect` | `com.clackinator.direct` | Developer ID signing, notarized DMG, signed Sparkle updates |
 | `ClackinatorAppStore` | `com.clackinator.appstore` | Sandboxed Mac App Store validation path |
 
 Shared behavior lives in the **`ClackinatorCore`** framework: global key capture, sound packs, low-latency playback, onboarding, permissions, and launch-at-login.
@@ -233,19 +237,13 @@ flowchart TD
         TestDirect --> BuildStore["xcodebuild build<br/>ClackinatorAppStore"]
     end
 
-    subgraph Release["Direct Release (workflow_dispatch)"]
-        RCheckout --> RGen["Regenerate project"]
-        RGen --> Package["package_direct_release.sh"]
-        Package --> SHA["SHA256 zip"]
-        SHA --> Cask["render_homebrew_cask.rb"]
-        Cask --> GHRelease["GitHub release assets"]
-    end
+    BuildStore --> Channels["Verify updater isolation"]
 ```
 
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Push to `main`, all PRs | Regenerate project, verify commit is clean, test Direct, build App Store (unsigned) |
-| [`.github/workflows/direct-release.yml`](.github/workflows/direct-release.yml) | Manual | Sign, notarize, zip, render Homebrew cask, publish release |
+| [`.github/workflows/direct-release.yml`](.github/workflows/direct-release.yml) | Manual | Verify the published appcast and DMG without write access |
 
 Local direct release steps are documented in [docs/release.md](docs/release.md). App Store sandbox validation is in [docs/app-store-validation.md](docs/app-store-validation.md).
 
@@ -255,7 +253,7 @@ Local direct release steps are documented in [docs/release.md](docs/release.md).
 |--------|---------|
 | `script/generate_xcodeproj.rb` | Rebuild `Clackinator.xcodeproj` from filesystem layout |
 | `script/build_and_run.sh` | Build Debug `ClackinatorDirect`, open app (`--debug`, `--logs`, `--telemetry`) |
-| `script/package_direct_release.sh <version>` | Archive, sign, notarize, export zip |
+| `script/package_direct_release.sh <version> <previous-build>` | Sign, notarize and verify a local DMG and appcast |
 | `script/render_homebrew_cask.rb` | Fill `Homebrew/Casks/clackinator.rb.erb` for a tap |
 
 ## Logging

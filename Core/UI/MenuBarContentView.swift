@@ -1,10 +1,13 @@
 import AppKit
 import SwiftUI
 
-public struct MenuBarContentView: View {
+public struct MenuBarContentView<Extra: View>: View {
     @ObservedObject private var coordinator: ClackinatorCoordinator
 
-    public init(coordinator: ClackinatorCoordinator) {
+    private let extra: Extra
+
+    public init(coordinator: ClackinatorCoordinator, @ViewBuilder extra: () -> Extra = { EmptyView() }) {
+        self.extra = extra()
         self.coordinator = coordinator
     }
 
@@ -81,6 +84,8 @@ public struct MenuBarContentView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            extra
 
             Divider()
 

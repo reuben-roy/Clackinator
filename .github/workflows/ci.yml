@@ -31,7 +31,9 @@ jobs:
           xcodebuild \
             -project Clackinator.xcodeproj \
             -scheme ClackinatorDirect \
+            -derivedDataPath build/direct \
             -destination "platform=macOS" \
+            -configuration Debug \
             CODE_SIGNING_ALLOWED=NO \
             test
 
@@ -40,6 +42,13 @@ jobs:
           xcodebuild \
             -project Clackinator.xcodeproj \
             -scheme ClackinatorAppStore \
+            -derivedDataPath build/store \
             -destination "platform=macOS" \
+            -configuration Debug \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      - name: Verify update channel isolation
+        run: |
+          ./script/check_update_channels.sh build/direct/Build/Products/Debug/Clackinator.app direct
+          ./script/check_update_channels.sh build/store/Build/Products/Debug/Clackinator.app appstore
