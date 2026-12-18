@@ -1,5 +1,6 @@
 #!/usr/bin/env ruby
 require 'fileutils'
+gem 'xcodeproj', '= 1.27.0'
 require 'xcodeproj'
 
 ROOT = File.expand_path('..', __dir__)
@@ -203,14 +204,14 @@ common_target_settings = {
   'MACOSX_DEPLOYMENT_TARGET' => '14.0',
   'SWIFT_VERSION' => '5.0',
   'MARKETING_VERSION' => '1.0',
-  'CURRENT_PROJECT_VERSION' => '2',
+  'CURRENT_PROJECT_VERSION' => '3',
   'CLANG_ENABLE_MODULES' => 'YES',
   'ENABLE_HARDENED_RUNTIME' => 'YES',
   'SWIFT_STRICT_CONCURRENCY' => 'minimal'
 }
 
 project.build_configurations.each do |configuration|
-  configuration.build_settings['DEBUG_INFORMATION_FORMAT'] = 'dwarf'
+  configuration.build_settings['DEBUG_INFORMATION_FORMAT'] = configuration.name == 'Release' ? 'dwarf-with-dsym' : 'dwarf'
 end
 
 core_target.build_configurations.each do |configuration|
