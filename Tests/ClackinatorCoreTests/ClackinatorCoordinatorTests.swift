@@ -102,7 +102,7 @@ final class ClackinatorCoordinatorTests: XCTestCase {
         permission.granted = true
         coordinator.refreshPermissionStatus()
         XCTAssertEqual(sources.count, 5)
-        XCTAssertTrue(sources.allSatisfy(\.stopped))
+        XCTAssertTrue(sources.allSatisfy(\.stopped), "Monitoring survived shutdown")
     }
 
     func testNoPermissionUsesLocalOnlyForBothChannels() throws {
@@ -146,7 +146,7 @@ final class ClackinatorCoordinatorTests: XCTestCase {
         XCTAssertTrue(playback.play(press))
         let original = try XCTUnwrap(playback.engine)
         original.stop()
-        XCTAssertTrue(playback.play(press))
+        XCTAssertTrue(playback.play(press), "Stopped engine did not recover")
         let recovered = try XCTUnwrap(playback.engine)
         XCTAssertFalse(original === recovered)
         NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: recovered)

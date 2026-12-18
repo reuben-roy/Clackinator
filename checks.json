@@ -1,0 +1,150 @@
+{
+  "checks": [
+    {
+      "id": "no-new-comments",
+      "tier": "commit",
+      "run": "scripts/checks/no-new-comments",
+      "rules": [
+        {
+          "rule": "New code carries no comments except tool directives and comments citing an external constraint's URL.",
+          "layer": "lint",
+          "canary": {
+            "path": "__canary__.js",
+            "content": "// narrates the next line\nexport const canary = 1;\n",
+            "expect": "new comment"
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-unsolicited-markdown",
+      "tier": "commit",
+      "run": "scripts/checks/no-unsolicited-markdown",
+      "rules": [
+        {
+          "rule": "No unsolicited markdown files outside approved docs and agent directories.",
+          "layer": "lint",
+          "canary": {
+            "path": "__canary_notes__.md",
+            "content": "# scratch note\n",
+            "expect": "unsolicited markdown"
+          }
+        }
+      ]
+    },
+    {
+      "id": "baseline-ratchet",
+      "tier": "commit",
+      "run": "scripts/checks/baseline-ratchet",
+      "rules": [
+        {
+          "rule": "Configured baseline counts stay within their approved limits.",
+          "layer": "lint",
+          "canary": {
+            "path": ".checks-baselines.canary.json",
+            "content": "{\"baselines\": [{\"name\": \"canary\", \"glob\": \"checks.json\", \"pattern\": \"checks\", \"max\": 0}]}\n",
+            "expect": "exceeded max"
+          }
+        }
+      ]
+    },
+    {
+      "id": "secrets",
+      "tier": "commit",
+      "run": "scripts/checks/secrets",
+      "rules": [
+        {
+          "rule": "The secret scanner found no exposed credentials.",
+          "layer": "security"
+        }
+      ]
+    },
+    {
+      "id": "shellcheck",
+      "tier": "push",
+      "run": "scripts/checks/shellcheck",
+      "rules": [
+        {
+          "rule": "Shell scripts pass shellcheck.",
+          "layer": "lint",
+          "canary": {
+            "path": "__canary__.sh",
+            "content": "#!/bin/sh\necho $1\n",
+            "expect": "SC2086"
+          }
+        }
+      ]
+    },
+    {
+      "id": "actionlint",
+      "tier": "push",
+      "run": "scripts/checks/actionlint",
+      "rules": [
+        {
+          "rule": "GitHub workflow files are valid.",
+          "layer": "lint",
+          "canary": {
+            "path": ".github/workflows/__canary__.yml",
+            "content": "on: push\njobs:\n  canary:\n    steps:\n      - run: true\n",
+            "expect": "runs-on"
+          }
+        }
+      ]
+    },
+    {
+      "id": "swiftlint",
+      "tier": "commit",
+      "run": "swiftlint lint --no-cache --baseline .swiftlint.baseline --reporter json --quiet",
+      "rules": [
+        {
+          "rule": "SwiftLint passes without errors.",
+          "layer": "lint",
+          "canary": {
+            "path": "Core/Canary.swift",
+            "content": "let canary = 1 as! Int\n",
+            "expect": "force_cast"
+          }
+        },
+        {
+          "rule": "Reject known character extraction, event logging, networking and recording APIs.",
+          "layer": "lint",
+          "canary": {
+            "path": "Core/Input/PrivacyProbe.swift",
+            "content": "let text = event.charactersIgnoringModifiers\n",
+            "expect": "keyboard_privacy"
+          }
+        }
+      ],
+      "fix": "swiftlint --fix",
+      "platform": "macos"
+    },
+    {
+      "id": "native-build",
+      "tier": "ci",
+      "platform": "macos",
+      "run": "scripts/native build",
+      "rules": [
+        {
+          "rule": "Both unsigned release targets compile with Swift warnings treated as errors.",
+          "layer": "build"
+        }
+      ]
+    },
+    {
+      "id": "swift-test",
+      "tier": "ci",
+      "platform": "macos",
+      "run": "scripts/native test",
+      "rules": [
+        {
+          "rule": "Run the Direct XCTest suite including live mixer recovery, silent imports and monitoring.",
+          "layer": "test"
+        },
+        {
+          "rule": "Record the native cases that passed with synthetic inputs.",
+          "layer": "verify"
+        }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,8 @@ final class SampledSoundPackRendererTests: XCTestCase {
         let catalog = SoundPackCatalog(customStore: CustomSoundPackStore(baseURL: directory))
         XCTAssertThrowsError(try catalog.importPack(from: file))
         XCTAssertTrue(catalog.availableCustomPacks.isEmpty)
+        let reopened = CustomSoundPackStore(baseURL: directory)
+        XCTAssertTrue(try reopened.loadRecords().isEmpty, "Silent import left a saved record")
     }
 
     func testTransientFallbackStillCreatesUsableSamples() throws {

@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+mode = sys.argv[1]
+args = ["xcodebuild", "-project", "Clackinator.xcodeproj", "-destination", "platform=macOS",
+        "-derivedDataPath", "build/verification", "CODE_SIGNING_ALLOWED=NO", "SWIFT_TREAT_WARNINGS_AS_ERRORS=YES"]
+if mode == "build":
+    for channel in ("Direct", "AppStore"):
+        subprocess.run(args + ["-scheme", "Clackinator" + channel, "-configuration", "Release", "build"], check=True)
+    sys.exit()
+
+args += ["-scheme", "ClackinatorDirect", "test"]
+if mode == "discover":
+    args += ["-enumerate-tests", "-test-enumeration-style", "flat", "-test-enumeration-output-path", "-"]
+elif mode != "test":
+    sys.exit("Expected build, discover or test")
+
+result = subprocess.run(args, env=dict(os.environ, TEST_RUNNER_CLACK_LIVE_AUDIO="1"),
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+if result.returncode:
+    for line in result.stdout.splitlines():
+        if "error:" in line or " failed " in line:
+            print(line)
+    sys.exit(result.returncode)
+if mode == "discover":
+    print(result.stdout)
+    sys.exit()
+
+passed = re.findall(r"^Test Case '-\[ClackinatorCoreTests\.(\w+ \w+)\]' passed", result.stdout, re.M)
+required = {"testLiveOutputRestartAndRapidTyping", "testBackgroundAccessTransitionsWakeAndShutdown",
+            "testSilentRecordingCannotBecomeASilentPack", "testNoPermissionUsesLocalOnlyForBothChannels",
+            "testUnavailableOutputDoesNotScheduleOrRetryOnEveryKey"}
+if " skipped " in result.stdout.replace("Metadata extraction skipped ", "") or not required <= {t.split()[1] for t in passed}:
+    sys.exit("Missing or skipped XCTest cases")
+print(f"{len(passed)} native tests passed")
+(Path(os.environ["CHECK_ARTIFACTS_DIR"]) / "tests.txt").write_text("\n".join(passed) + "\n")
