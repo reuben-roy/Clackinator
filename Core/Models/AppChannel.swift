@@ -21,10 +21,6 @@ public enum AppChannel: String, CaseIterable, Sendable {
             return "Mac App Store"
         }
     }
-
-    public var prefersEventTap: Bool {
-        self == .direct
-    }
 }
 
 public enum KeyboardCaptureBackend: String, Sendable {
@@ -45,7 +41,7 @@ public enum KeyboardCaptureBackend: String, Sendable {
         case .eventMonitor:
             return "Uses AppKit event monitors. Works inside Clackinator and can hear other apps after keyboard access is granted."
         case .eventTap:
-            return "Uses a listen-only Quartz event tap for tighter global capture in the direct build."
+            return "Receives key events through a listen-only Quartz event tap."
         }
     }
 }

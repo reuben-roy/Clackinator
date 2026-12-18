@@ -21,7 +21,7 @@ public enum KeyboardPermissionStatus: String, Sendable {
         case .unknown:
             return "You can preview sounds without access."
         case .denied:
-            return "Local only. After enabling access, reopen Clackinator if macOS asks."
+            return "In Privacy & Security → Input Monitoring, enable Clackinator. If missing, click + and choose this app. Quit and reopen this same copy if prompted."
         case .granted:
             return "Input Monitoring is allowed."
         }

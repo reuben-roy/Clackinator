@@ -5,11 +5,44 @@ import XCTest
 
 @MainActor
 final class ClackinatorCoordinatorTests: XCTestCase {
+    func testVerificationAndAdHocBuildsRequireExplicitPreview() {
+        for signed in [true, false] {
+            for preview in [true, false] {
+                XCTAssertFalse(ClackinatorLifecycle.permitsLaunch(signed: signed, preview: preview, verification: true))
+                XCTAssertEqual(
+                    ClackinatorLifecycle.permitsLaunch(signed: signed, preview: preview, verification: false),
+                    signed || preview
+                )
+            }
+        }
+    }
+
+    func testOldestProcessWinsEvenWhenProcessIDsWrap() {
+        let now = Date()
+        let candidates = [
+            LaunchCandidate(date: now.addingTimeInterval(1), pid: 10),
+            LaunchCandidate(date: now, pid: 200),
+            LaunchCandidate(date: now, pid: 100)
+        ]
+        XCTAssertEqual(candidates.min()?.pid, 100)
+        XCTAssertEqual(candidates.reversed().min()?.pid, 100)
+    }
+
     private final class PermissionManagerMock: KeyboardPermissionManaging {
         var granted = true
         func preflight() -> Bool { granted }
-        func requestAccess() -> Bool { true }
-        func openSystemSettings() {}
+        var requests = 0
+        var settingsVisits = 0
+        var requestResult = false
+        func requestAccess() -> Bool {
+            requests += 1
+            return requestResult
+        }
+        var canOpenSettings = true
+        func openSystemSettings() -> Bool {
+            settingsVisits += 1
+            return canOpenSettings
+        }
     }
 
     private final class LaunchAtLoginManagerMock: LaunchAtLoginManaging {
@@ -54,7 +87,11 @@ final class ClackinatorCoordinatorTests: XCTestCase {
         let backend: KeyboardCaptureBackend = .eventMonitor
         var onKeyEvent: ((KeyEvent) -> Void)?
         var stopped = false
-        func start() -> Bool { true }
+        var starts = 0
+        func start() -> Bool {
+            starts += 1
+            return true
+        }
         func stop() { stopped = true }
     }
 
@@ -143,7 +180,14 @@ final class ClackinatorCoordinatorTests: XCTestCase {
         playback.setMasterVolume(0.035)
         let press = KeyEvent(keyCode: 49, phase: .down, isRepeat: false, modifiers: [], timestamp: 0)
         let repeated = KeyEvent(keyCode: 49, phase: .down, isRepeat: true, modifiers: [], timestamp: 0)
+        playback.startEngine = { _ in throw CocoaError(.fileReadUnknown) }
+        XCTAssertFalse(playback.play(press))
+        XCTAssertTrue(playback.failed)
+        playback.startEngine = { try $0.start() }
+        XCTAssertFalse(playback.play(press))
+        try await Task.sleep(for: .milliseconds(1100))
         XCTAssertTrue(playback.play(press))
+        XCTAssertFalse(playback.failed)
         let original = try XCTUnwrap(playback.engine)
         original.stop()
         XCTAssertTrue(playback.play(press), "Stopped engine did not recover")
@@ -154,21 +198,148 @@ final class ClackinatorCoordinatorTests: XCTestCase {
         XCTAssertNil(playback.engine)
         for _ in 0..<100 { XCTAssertTrue(playback.play(press)) }
         XCTAssertFalse(playback.play(repeated))
-        let graph = try XCTUnwrap(playback.engine)
-        let rendered = expectation(description: "Nonzero samples reached the mixer")
-        rendered.assertForOverFulfill = false
-        graph.mainMixerNode.installTap(onBus: 0, bufferSize: 512, format: nil) { buffer, _ in
-            guard let data = buffer.floatChannelData?[0] else { return }
-            if (0..<Int(buffer.frameLength)).contains(where: { abs(data[$0]) > 0.00001 }) {
-                rendered.fulfill()
-            }
-        }
-        defer { graph.mainMixerNode.removeTap(onBus: 0) }
+        playback.reset()
+        XCTAssertFalse(SoundPackLibrary.all.isEmpty)
         for pack in SoundPackLibrary.all {
-            playback.activatePack(id: pack.id)
-            XCTAssertTrue(playback.play(press))
-            try await Task.sleep(for: .milliseconds(90))
+            let rendered = expectation(description: "Nonzero mixer output for \(pack.name)")
+            rendered.assertForOverFulfill = false
+            let isolated = AudioPlaybackEngine(packs: [pack], poolSize: 1)
+            isolated.setMasterVolume(0.035)
+            isolated.startEngine = { graph in
+                graph.mainMixerNode.installTap(onBus: 0, bufferSize: 512, format: nil) { buffer, _ in
+                    guard let data = buffer.floatChannelData?[0] else { return }
+                    if (0..<Int(buffer.frameLength)).contains(where: { abs(data[$0]) > 0.00001 }) {
+                        rendered.fulfill()
+                    }
+                }
+                try graph.start()
+            }
+            defer {
+                isolated.engine?.mainMixerNode.removeTap(onBus: 0)
+                isolated.reset()
+            }
+            XCTAssertTrue(isolated.play(press), pack.name)
+            await fulfillment(of: [rendered], timeout: 2)
         }
-        await fulfillment(of: [rendered], timeout: 2)
+    }
+
+    func testBackgroundInputIsVisibleEvenWhenPlaybackCannotStart() throws {
+        let suite = "Clackinator.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "hasCompletedOnboarding")
+        let playback = AudioPlaybackEngine()
+        playback.startEngine = { _ in throw CocoaError(.fileReadUnknown) }
+        let coordinator = ClackinatorCoordinator(
+            channel: .direct, defaults: defaults, audioEngine: playback,
+            permissionManager: PermissionManagerMock(), launchAtLoginManager: LaunchAtLoginManagerMock()
+        )
+        let source = Source()
+        coordinator.makeSource = { _, _, handler in
+            source.onKeyEvent = handler
+            return source
+        }
+        coordinator.appIsActive = { false }
+        coordinator.start()
+        defer { coordinator.shutdown() }
+        source.onKeyEvent?(KeyEvent(keyCode: 48, phase: .down, isRepeat: false, modifiers: [], timestamp: 0))
+        XCTAssertTrue(coordinator.receivedBackgroundInput)
+        XCTAssertTrue(coordinator.audioUnavailable)
+        XCTAssertTrue(coordinator.statusSummary.contains("Background input received"))
+        XCTAssertTrue(coordinator.statusSummary.contains("Audio unavailable"))
+        XCTAssertFalse(coordinator.statusSummary.contains("scheduled"))
+        coordinator.reconnect()
+        XCTAssertFalse(coordinator.receivedBackgroundInput)
+    }
+
+    func testDeniedRequestOpensSettingsAndNeverAssumesARequestIsAGrant() throws {
+        for channel in AppChannel.allCases {
+            let suite = "Clackinator.\(UUID())"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(true, forKey: "hasCompletedOnboarding")
+            let permission = PermissionManagerMock()
+            permission.granted = false
+            let coordinator = ClackinatorCoordinator(
+                channel: channel, defaults: defaults, permissionManager: permission,
+                launchAtLoginManager: LaunchAtLoginManagerMock()
+            )
+            var states: [KeyboardPermissionStatus] = []
+            coordinator.makeSource = { _, status, handler in
+                states.append(status)
+                let source = Source()
+                source.onKeyEvent = handler
+                return source
+            }
+            coordinator.start()
+            defer { coordinator.shutdown() }
+            coordinator.requestKeyboardAccess()
+            XCTAssertEqual(permission.settingsVisits, 1)
+            XCTAssertEqual(coordinator.permissionStatus, .denied)
+            XCTAssertTrue(coordinator.statusSummary.contains("Input Monitoring"))
+            permission.requestResult = true
+            permission.canOpenSettings = false
+            coordinator.requestKeyboardAccess()
+            XCTAssertTrue(coordinator.settingsOpenFailed)
+            XCTAssertTrue(coordinator.permissionGuidance.contains("manually"))
+            XCTAssertEqual(permission.settingsVisits, 2)
+            XCTAssertFalse(states.contains(.granted))
+            permission.granted = true
+            coordinator.refreshPermissionStatus()
+            XCTAssertEqual(states.last, .granted)
+            XCTAssertFalse(coordinator.settingsOpenFailed)
+            let requests = permission.requests
+            coordinator.requestKeyboardAccess()
+            XCTAssertEqual(permission.requests, requests)
+            XCTAssertEqual(permission.settingsVisits, 2)
+        }
+    }
+
+    func testPreviewAndLocalKeysCannotConfirmBackgroundInput() throws {
+        let suite = "Clackinator.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "hasCompletedOnboarding")
+        defaults.set(0.0, forKey: "masterVolume")
+        let permission = PermissionManagerMock()
+        let coordinator = ClackinatorCoordinator(
+            channel: .appStore, defaults: defaults, permissionManager: permission,
+            launchAtLoginManager: LaunchAtLoginManagerMock()
+        )
+        let source = Source()
+        coordinator.makeSource = { _, _, handler in
+            source.onKeyEvent = handler
+            return source
+        }
+        coordinator.start()
+        defer { coordinator.shutdown() }
+        let event = KeyEvent(keyCode: 48, phase: .down, isRepeat: false, modifiers: [], timestamp: 0)
+        coordinator.appIsActive = { true }
+        source.onKeyEvent?(event)
+        coordinator.appIsActive = { false }
+        coordinator.previewSelectedSoundPack()
+        XCTAssertFalse(coordinator.receivedBackgroundInput)
+        source.onKeyEvent?(event)
+        XCTAssertTrue(coordinator.receivedBackgroundInput)
+        coordinator.reconnect()
+        XCTAssertFalse(coordinator.receivedBackgroundInput)
+        source.onKeyEvent?(event)
+        permission.granted = false
+        coordinator.refreshPermissionStatus()
+        XCTAssertFalse(coordinator.receivedBackgroundInput)
+        source.onKeyEvent?(event)
+        XCTAssertFalse(coordinator.receivedBackgroundInput)
+    }
+
+    func testListenOnlyTapIsOnlyStartedAfterPermission() {
+        let tap = Source()
+        let local = KeyboardEventSourceFactory.start(permissionStatus: .denied, eventTap: tap) { _ in }
+        XCTAssertEqual(tap.starts, 0)
+        XCTAssertFalse(local === tap)
+        local.stop()
+        let global = KeyboardEventSourceFactory.start(permissionStatus: .granted, eventTap: tap) { _ in }
+        XCTAssertEqual(tap.starts, 1)
+        XCTAssertTrue(global === tap)
+        global.stop()
     }
 }

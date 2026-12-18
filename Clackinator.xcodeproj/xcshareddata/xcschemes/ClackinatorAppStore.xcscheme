@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "6DCF607832F0F316828D094D22182BE1"
+               BlueprintIdentifier = "6A02954998D1791DE4595F58E226FD5D"
                BuildableName = "ClackinatorCore.framework"
                BlueprintName = "ClackinatorCore"
                ReferencedContainer = "container:Clackinator.xcodeproj">

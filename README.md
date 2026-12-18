@@ -4,13 +4,17 @@ Clackinator is a native macOS menu bar utility that plays mechanical-style keybo
 
 [Setup and troubleshooting](docs/support.md) · [Privacy policy](docs/privacy.md)
 
+## Direct updates
+
+If your menu has no update button, [download the latest DMG](https://github.com/reuben-roy/Clackinator/releases/latest) and install it once. Starting with version 1.0 build 6, use **Check for Updates…** in the menu bar. Periodic checks are optional and off by default. The [privacy policy](docs/privacy.md) describes GitHub requests. The Mac App Store build uses Apple’s update system.
+
 ## Building from source
 
 The repository contains two targets sharing one framework:
 
 | Target | Bundle ID | Distribution |
 |--------|-----------|--------------|
-| `ClackinatorDirect` | `com.clackinator.direct` | Developer ID signing, Homebrew cask, notarized zip |
+| `ClackinatorDirect` | `com.clackinator.direct` | Developer ID signing, notarized DMG, signed Sparkle updates |
 | `ClackinatorAppStore` | `com.clackinator.appstore` | Sandboxed Mac App Store validation path |
 
 Shared behavior lives in the **`ClackinatorCore`** framework: global key capture, sound packs, low-latency playback, onboarding, permissions, and launch-at-login.
@@ -25,7 +29,7 @@ Shared behavior lives in the **`ClackinatorCore`** framework: global key capture
    ```bash
    ./script/build_and_run.sh
    ```
-3. Open settings from the menu bar icon and grant **Input Monitoring** (keyboard listening) access so sounds play in other apps.
+3. Preview sounds locally. For cross-app tests use a team-signed release build. The default unsigned debug build shows a development warning. See [support](docs/support.md).
 
 Optional: stream unified logs while developing:
 
@@ -103,43 +107,18 @@ flowchart TD
 
 ## Keyboard capture backends
 
-`KeyboardEventSourceFactory` picks how keys are observed. The **direct** build prefers a listen-only Quartz event tap when permission is granted; the **App Store** build always uses `NSEvent` monitors. If the tap fails to initialize, the factory falls back to monitors.
+Both channels prefer a listen-only Quartz event tap after Input Monitoring is granted. AppKit monitors are the fallback if tap creation fails. Registration alone does not prove sound delivery. Reconnect, press Tab in another app and return to check whether Clackinator received background input. This check keeps one Boolean in memory until the listener restarts. Preview does not change it.
 
 ```mermaid
 flowchart TD
-    Factory([KeyboardEventSourceFactory.make]) --> Channel{channel.prefersEventTap?}
-    Channel -->|App Store: no| Monitor["MonitorKeyboardEventSource<br/>NSEvent global + local monitors"]
-    Channel -->|Direct: yes| Perm{permissionStatus == .granted?}
-    Perm -->|no| Monitor
-    Perm -->|yes| Tap["EventTapKeyboardEventSource<br/>listen-only CGEvent tap"]
-    Tap --> TapOK{tap.start succeeded?}
-    TapOK -->|yes| UseTap([Use event tap])
-    TapOK -->|no| Monitor
-    Monitor --> UseMonitor([Use event monitors])
+    Factory([KeyboardEventSourceFactory.make]) --> Perm{Input Monitoring allowed?}
+    Perm -->|no| Local[Local events only]
+    Perm -->|yes| Tap{Listen-only event tap started?}
+    Tap -->|yes| UseTap[Use Quartz event tap]
+    Tap -->|no| Monitor[Try global and local AppKit monitors]
 ```
 
-| Backend | Used when | Behavior |
-|---------|-----------|----------|
-| **Listen-only event tap** | Direct build + granted permission + tap init OK | `CGEvent.tapCreate` with `.listenOnly`; does not modify events |
-| **Event monitor** | App Store build, denied/unknown permission, or tap fallback | Local monitor plus global monitor only with permission |
-
-Permission is checked via `CGPreflightListenEventAccess` / `CGRequestListenEventAccess` (Input Monitoring). Without it, global monitors do not deliver other apps’ keys; local capture still works inside Clackinator.
-
-```mermaid
-flowchart TD
-    Launch([App launch / activation / wake / periodic check]) --> Preflight["CGPreflightListenEventAccess"]
-    Preflight -->|true| Granted([permissionStatus: .granted])
-    Preflight -->|false| Requested{User requested access before?}
-    Requested -->|no| Unknown([permissionStatus: .unknown])
-    Requested -->|yes| Denied([permissionStatus: .denied])
-    User([User taps Grant Access]) --> Request["CGRequestListenEventAccess"]
-    Request --> Granted2{Granted?}
-    Granted2 -->|yes| Granted
-    Granted2 -->|no| Denied
-    Granted --> Restart["restartKeyboardEventSource"]
-    Denied --> Restart
-    Unknown --> Restart
-```
+The app checks permission at startup, on activation, after a workspace wake and periodically while enabled. If a request leaves access unavailable, Clackinator opens the Input Monitoring pane and explains how to enable the correct copy. The app checks again before installing a global listener.
 
 ## Sound packs
 
@@ -258,19 +237,13 @@ flowchart TD
         TestDirect --> BuildStore["xcodebuild build<br/>ClackinatorAppStore"]
     end
 
-    subgraph Release["Direct Release (workflow_dispatch)"]
-        RCheckout --> RGen["Regenerate project"]
-        RGen --> Package["package_direct_release.sh"]
-        Package --> SHA["SHA256 zip"]
-        SHA --> Cask["render_homebrew_cask.rb"]
-        Cask --> GHRelease["GitHub release assets"]
-    end
+    BuildStore --> Channels["Verify updater isolation"]
 ```
 
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Push to `main`, all PRs | Regenerate project, verify commit is clean, test Direct, build App Store (unsigned) |
-| [`.github/workflows/direct-release.yml`](.github/workflows/direct-release.yml) | Manual | Sign, notarize, zip, render Homebrew cask, publish release |
+| [`.github/workflows/direct-release.yml`](.github/workflows/direct-release.yml) | Manual | Verify the published appcast and DMG without write access |
 
 Local direct release steps are documented in [docs/release.md](docs/release.md). App Store sandbox validation is in [docs/app-store-validation.md](docs/app-store-validation.md).
 
@@ -280,7 +253,7 @@ Local direct release steps are documented in [docs/release.md](docs/release.md).
 |--------|---------|
 | `script/generate_xcodeproj.rb` | Rebuild `Clackinator.xcodeproj` from filesystem layout |
 | `script/build_and_run.sh` | Build Debug `ClackinatorDirect`, open app (`--debug`, `--logs`, `--telemetry`) |
-| `script/package_direct_release.sh <version>` | Archive, sign, notarize, export zip |
+| `script/package_direct_release.sh <version> <previous-build>` | Sign, notarize and verify a local DMG and appcast |
 | `script/render_homebrew_cask.rb` | Fill `Homebrew/Casks/clackinator.rb.erb` for a tap |
 
 ## Logging

@@ -24,5 +24,21 @@
 	<string>public.app-category.utilities</string>
 	<key>CFBundleIconFile</key>
 	<string>Clackinator.icns</string>
+	<key>SUFeedURL</key>
+	<string>https://github.com/reuben-roy/Clackinator/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>u3aD2jivf6Q02i+5Vj+nXbYfIXA5A2qqmpnF+FqNAx4=</string>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
+	<key>SUAllowsPackageUpdates</key>
+	<false/>
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
 </dict>
 </plist>

@@ -15,6 +15,28 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     public let channel: AppChannel
+    public let canRequestAccess = !ClackinatorLifecycle.isPreview && KeyboardPermissionManager.hasTeamSignature
+    @Published public private(set) var settingsOpenFailed = false
+    private enum BackgroundPlayback { case waiting, muted, failed, scheduled }
+    @Published private var backgroundPlayback: BackgroundPlayback = .waiting
+    public var receivedBackgroundInput: Bool { backgroundPlayback != .waiting }
+    var appIsActive = { NSApp?.isActive ?? false }
+
+    public var copyDescription: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        let label = canRequestAccess ? channel.displayName : "Local development preview"
+        return "\(label) · Build \(version)"
+    }
+
+    public var permissionGuidance: String {
+        if settingsOpenFailed {
+            return "Open System Settings manually → Privacy & Security → Input Monitoring. Enable this copy of Clackinator."
+        }
+        if !canRequestAccess {
+            return "This is a test copy. Quit it and open the signed app in Applications before granting access."
+        }
+        return permissionStatus.summary
+    }
 
     @Published public var isEnabled: Bool {
         didSet {
@@ -98,16 +120,26 @@ public final class ClackinatorCoordinator: ObservableObject {
 
     public var statusSummary: String {
         if !isEnabled { return "Typing sounds are off." }
-        if masterVolume == 0 { return "Volume is muted." }
-        if audioUnavailable { return "Audio unavailable. Check your output and try Preview." }
+        let input = receivedBackgroundInput ? "Background input received. " : ""
+        if masterVolume == 0 { return input + "Volume is muted." }
+        if audioUnavailable { return input + "Audio unavailable. Check your output and try Preview." }
         if inputUnavailable { return "Keyboard listener unavailable. Try Reconnect." }
         switch permissionStatus {
         case .granted:
-            return "Keyboard access granted. Secure input may pause sounds."
+            switch backgroundPlayback {
+            case .waiting:
+                return "Access allowed. Press a key in another app to check the connection."
+            case .muted:
+                return input + "Try another key now that volume is on."
+            case .failed:
+                return input + "Playback failed. Try another key or Reconnect."
+            case .scheduled:
+                return input + "Sound scheduled. Check your output if silent."
+            }
         case .unknown:
             return "Allow Input Monitoring to play sounds in other apps."
         case .denied:
-            return "Access is denied. Clackinator will only react inside its own window."
+            return "Local only. Enable Input Monitoring for this copy of Clackinator."
         }
     }
 
@@ -195,9 +227,12 @@ public final class ClackinatorCoordinator: ObservableObject {
 
     public func refreshPermissionStatus() {
         let requested = defaults.bool(forKey: DefaultsKey.hasRequestedKeyboardPermission)
-        let status: KeyboardPermissionStatus = permissionManager.preflight() ? .granted : (requested ? .denied : .unknown)
+        let status: KeyboardPermissionStatus = !ClackinatorLifecycle.isPreview && permissionManager.preflight() ? .granted : (requested ? .denied : .unknown)
         let changed = permissionStatus != status
-        if changed { permissionStatus = status }
+        if changed {
+            permissionStatus = status
+            settingsOpenFailed = false
+        }
         let tapStopped = (keyboardEventSource as? EventTapKeyboardEventSource)?.isHealthy == false
         if running && isEnabled && (changed || keyboardEventSource == nil || tapStopped || inputUnavailable) {
             restartKeyboardEventSource()
@@ -205,6 +240,7 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     public func reconnect() {
+        backgroundPlayback = .waiting
         keyboardEventSource?.stop()
         keyboardEventSource = nil
         inputUnavailable = false
@@ -213,13 +249,20 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     public func requestKeyboardAccess() {
-        defaults.set(true, forKey: DefaultsKey.hasRequestedKeyboardPermission)
-        _ = permissionManager.requestAccess()
+        guard !ClackinatorLifecycle.isPreview else { return }
+        if !permissionManager.preflight() {
+            defaults.set(true, forKey: DefaultsKey.hasRequestedKeyboardPermission)
+            permissionManager.requestAccess()
+        }
         reconnect()
+        if permissionStatus != .granted {
+            openPrivacySettings()
+        }
     }
 
     public func openPrivacySettings() {
-        permissionManager.openSystemSettings()
+        guard !ClackinatorLifecycle.isPreview else { return }
+        settingsOpenFailed = !permissionManager.openSystemSettings()
     }
 
     public func importCustomSoundPack() {
@@ -287,6 +330,7 @@ public final class ClackinatorCoordinator: ObservableObject {
 
     public func shutdown() {
         running = false
+        backgroundPlayback = .waiting
         healthTimer?.invalidate()
         healthTimer = nil
         let center = NSWorkspace.shared.notificationCenter
@@ -328,6 +372,7 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     private func restartKeyboardEventSource() {
+        backgroundPlayback = .waiting
         keyboardEventSource?.stop()
         keyboardEventSource = makeSource(channel, permissionStatus) { [weak self] keyEvent in
             self?.handleKeyEvent(keyEvent)
@@ -347,7 +392,19 @@ public final class ClackinatorCoordinator: ObservableObject {
             return
         }
 
-        audioEngine.play(keyEvent)
+        let scheduled = audioEngine.play(keyEvent)
+        guard permissionStatus == .granted, !appIsActive() else { return }
+        let result: BackgroundPlayback
+        if masterVolume == 0 {
+            result = .muted
+        } else if scheduled {
+            result = .scheduled
+        } else if keyEvent.isRepeat && !audioEngine.failed {
+            return
+        } else {
+            result = .failed
+        }
+        if backgroundPlayback != result { backgroundPlayback = result }
     }
 
     private func syncLaunchAtLogin() {

@@ -1,8 +1,8 @@
 cask "clackinator" do
-  version "<%= version %>"
+  version "<%= version %>,<%= build %>"
   sha256 "<%= sha256 %>"
 
-  url "https://github.com/<%= owner %>/<%= repo %>/releases/download/v#{version}/ClackinatorDirect-#{version}.zip"
+  url "https://github.com/<%= owner %>/<%= repo %>/releases/download/v#{version.csv.first}-build.#{version.csv.second}/ClackinatorDirect-#{version.csv.first}.dmg"
   name "Clackinator"
   desc "Mechanical keyboard sound utility for macOS"
   homepage "https://github.com/<%= owner %>/<%= repo %>"

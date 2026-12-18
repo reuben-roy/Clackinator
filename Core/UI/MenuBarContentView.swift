@@ -1,10 +1,13 @@
 import AppKit
 import SwiftUI
 
-public struct MenuBarContentView: View {
+public struct MenuBarContentView<Extra: View>: View {
     @ObservedObject private var coordinator: ClackinatorCoordinator
 
-    public init(coordinator: ClackinatorCoordinator) {
+    private let extra: Extra
+
+    public init(coordinator: ClackinatorCoordinator, @ViewBuilder extra: () -> Extra = { EmptyView() }) {
+        self.extra = extra()
         self.coordinator = coordinator
     }
 
@@ -70,6 +73,7 @@ public struct MenuBarContentView: View {
             }
 
             Toggle("Launch at login", isOn: $coordinator.launchAtLoginEnabled)
+                .disabled(!ClackinatorLifecycle.allowsLoginItem)
 
             if coordinator.permissionStatus != .granted {
                 permissionCard
@@ -80,6 +84,8 @@ public struct MenuBarContentView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            extra
 
             Divider()
 
@@ -105,19 +111,16 @@ public struct MenuBarContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(coordinator.permissionStatus.title)
                 .font(.subheadline.weight(.semibold))
-            Text(coordinator.permissionStatus.summary)
+            Text(coordinator.permissionGuidance)
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            HStack {
-                Button("Request Access") {
-                    coordinator.requestKeyboardAccess()
-                }
-
-                Button("Privacy Settings") {
-                    coordinator.openPrivacySettings()
-                }
-                .buttonStyle(.link)
+            if !coordinator.canRequestAccess {
+                Text(coordinator.copyDescription).font(.caption)
+            } else if coordinator.permissionStatus == .unknown {
+                Button("Request Access") { coordinator.requestKeyboardAccess() }
+            } else {
+                Button("Open Input Monitoring") { coordinator.openPrivacySettings() }
             }
         }
         .padding(12)
