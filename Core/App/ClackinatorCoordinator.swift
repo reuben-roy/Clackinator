@@ -17,7 +17,9 @@ public final class ClackinatorCoordinator: ObservableObject {
     public let channel: AppChannel
     public let canRequestAccess = !ClackinatorLifecycle.isPreview && KeyboardPermissionManager.hasTeamSignature
     @Published public private(set) var settingsOpenFailed = false
-    @Published public private(set) var receivedBackgroundInput = false
+    private enum BackgroundPlayback { case waiting, muted, failed, scheduled }
+    @Published private var backgroundPlayback: BackgroundPlayback = .waiting
+    public var receivedBackgroundInput: Bool { backgroundPlayback != .waiting }
     var appIsActive = { NSApp?.isActive ?? false }
 
     public var copyDescription: String {
@@ -118,14 +120,22 @@ public final class ClackinatorCoordinator: ObservableObject {
 
     public var statusSummary: String {
         if !isEnabled { return "Typing sounds are off." }
-        if masterVolume == 0 { return "Volume is muted." }
-        if audioUnavailable { return "Audio unavailable. Check your output and try Preview." }
+        let input = receivedBackgroundInput ? "Background input received. " : ""
+        if masterVolume == 0 { return input + "Volume is muted." }
+        if audioUnavailable { return input + "Audio unavailable. Check your output and try Preview." }
         if inputUnavailable { return "Keyboard listener unavailable. Try Reconnect." }
         switch permissionStatus {
         case .granted:
-            return receivedBackgroundInput
-                ? "Background input received since connecting."
-                : "Access allowed. Press a key in another app to check the connection."
+            switch backgroundPlayback {
+            case .waiting:
+                return "Access allowed. Press a key in another app to check the connection."
+            case .muted:
+                return input + "Try another key now that volume is on."
+            case .failed:
+                return input + "Playback failed. Try another key or Reconnect."
+            case .scheduled:
+                return input + "Sound scheduled. Check your output if silent."
+            }
         case .unknown:
             return "Allow Input Monitoring to play sounds in other apps."
         case .denied:
@@ -230,7 +240,7 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     public func reconnect() {
-        receivedBackgroundInput = false
+        backgroundPlayback = .waiting
         keyboardEventSource?.stop()
         keyboardEventSource = nil
         inputUnavailable = false
@@ -320,7 +330,7 @@ public final class ClackinatorCoordinator: ObservableObject {
 
     public func shutdown() {
         running = false
-        receivedBackgroundInput = false
+        backgroundPlayback = .waiting
         healthTimer?.invalidate()
         healthTimer = nil
         let center = NSWorkspace.shared.notificationCenter
@@ -362,7 +372,7 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     private func restartKeyboardEventSource() {
-        receivedBackgroundInput = false
+        backgroundPlayback = .waiting
         keyboardEventSource?.stop()
         keyboardEventSource = makeSource(channel, permissionStatus) { [weak self] keyEvent in
             self?.handleKeyEvent(keyEvent)
@@ -382,10 +392,19 @@ public final class ClackinatorCoordinator: ObservableObject {
             return
         }
 
-        if !receivedBackgroundInput, permissionStatus == .granted, !appIsActive() {
-            receivedBackgroundInput = true
+        let scheduled = audioEngine.play(keyEvent)
+        guard permissionStatus == .granted, !appIsActive() else { return }
+        let result: BackgroundPlayback
+        if masterVolume == 0 {
+            result = .muted
+        } else if scheduled {
+            result = .scheduled
+        } else if keyEvent.isRepeat && !audioEngine.failed {
+            return
+        } else {
+            result = .failed
         }
-        audioEngine.play(keyEvent)
+        if backgroundPlayback != result { backgroundPlayback = result }
     }
 
     private func syncLaunchAtLogin() {

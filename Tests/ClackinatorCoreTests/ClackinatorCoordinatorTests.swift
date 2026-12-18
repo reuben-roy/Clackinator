@@ -191,22 +191,58 @@ final class ClackinatorCoordinatorTests: XCTestCase {
         XCTAssertNil(playback.engine)
         for _ in 0..<100 { XCTAssertTrue(playback.play(press)) }
         XCTAssertFalse(playback.play(repeated))
-        let graph = try XCTUnwrap(playback.engine)
-        let rendered = expectation(description: "Nonzero samples reached the mixer")
-        rendered.assertForOverFulfill = false
-        graph.mainMixerNode.installTap(onBus: 0, bufferSize: 512, format: nil) { buffer, _ in
-            guard let data = buffer.floatChannelData?[0] else { return }
-            if (0..<Int(buffer.frameLength)).contains(where: { abs(data[$0]) > 0.00001 }) {
-                rendered.fulfill()
-            }
-        }
-        defer { graph.mainMixerNode.removeTap(onBus: 0) }
+        playback.reset()
+        XCTAssertFalse(SoundPackLibrary.all.isEmpty)
         for pack in SoundPackLibrary.all {
-            playback.activatePack(id: pack.id)
-            XCTAssertTrue(playback.play(press))
-            try await Task.sleep(for: .milliseconds(90))
+            let rendered = expectation(description: "Nonzero mixer output for \(pack.name)")
+            rendered.assertForOverFulfill = false
+            let isolated = AudioPlaybackEngine(packs: [pack], poolSize: 1)
+            isolated.setMasterVolume(0.035)
+            isolated.startEngine = { graph in
+                graph.mainMixerNode.installTap(onBus: 0, bufferSize: 512, format: nil) { buffer, _ in
+                    guard let data = buffer.floatChannelData?[0] else { return }
+                    if (0..<Int(buffer.frameLength)).contains(where: { abs(data[$0]) > 0.00001 }) {
+                        rendered.fulfill()
+                    }
+                }
+                try graph.start()
+            }
+            defer {
+                isolated.engine?.mainMixerNode.removeTap(onBus: 0)
+                isolated.reset()
+            }
+            XCTAssertTrue(isolated.play(press), pack.name)
+            await fulfillment(of: [rendered], timeout: 2)
         }
-        await fulfillment(of: [rendered], timeout: 2)
+    }
+
+    func testBackgroundInputIsVisibleEvenWhenPlaybackCannotStart() throws {
+        let suite = "Clackinator.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "hasCompletedOnboarding")
+        let playback = AudioPlaybackEngine()
+        playback.startEngine = { _ in throw CocoaError(.fileReadUnknown) }
+        let coordinator = ClackinatorCoordinator(
+            channel: .direct, defaults: defaults, audioEngine: playback,
+            permissionManager: PermissionManagerMock(), launchAtLoginManager: LaunchAtLoginManagerMock()
+        )
+        let source = Source()
+        coordinator.makeSource = { _, _, handler in
+            source.onKeyEvent = handler
+            return source
+        }
+        coordinator.appIsActive = { false }
+        coordinator.start()
+        defer { coordinator.shutdown() }
+        source.onKeyEvent?(KeyEvent(keyCode: 48, phase: .down, isRepeat: false, modifiers: [], timestamp: 0))
+        XCTAssertTrue(coordinator.receivedBackgroundInput)
+        XCTAssertTrue(coordinator.audioUnavailable)
+        XCTAssertTrue(coordinator.statusSummary.contains("Background input received"))
+        XCTAssertTrue(coordinator.statusSummary.contains("Audio unavailable"))
+        XCTAssertFalse(coordinator.statusSummary.contains("scheduled"))
+        coordinator.reconnect()
+        XCTAssertFalse(coordinator.receivedBackgroundInput)
     }
 
     func testDeniedRequestOpensSettingsAndNeverAssumesARequestIsAGrant() throws {
