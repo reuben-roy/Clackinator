@@ -7,8 +7,15 @@ public enum KeyboardEventSourceFactory {
         permissionStatus: KeyboardPermissionStatus,
         onKeyEvent: @escaping (KeyEvent) -> Void
     ) -> any KeyboardEventSource {
-        if channel.prefersEventTap, permissionStatus == .granted {
-            let eventTap = EventTapKeyboardEventSource()
+        start(permissionStatus: permissionStatus, eventTap: EventTapKeyboardEventSource(), onKeyEvent: onKeyEvent)
+    }
+
+    static func start(
+        permissionStatus: KeyboardPermissionStatus,
+        eventTap: any KeyboardEventSource,
+        onKeyEvent: @escaping (KeyEvent) -> Void
+    ) -> any KeyboardEventSource {
+        if permissionStatus == .granted {
             eventTap.onKeyEvent = onKeyEvent
 
             if eventTap.start() {

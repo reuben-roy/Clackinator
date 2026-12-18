@@ -25,7 +25,7 @@ Shared behavior lives in the **`ClackinatorCore`** framework: global key capture
    ```bash
    ./script/build_and_run.sh
    ```
-3. Open settings from the menu bar icon and grant **Input Monitoring** (keyboard listening) access so sounds play in other apps.
+3. Preview sounds locally. For cross-app tests use a team-signed release build. The default unsigned debug build shows a development warning. See [support](docs/support.md).
 
 Optional: stream unified logs while developing:
 
@@ -103,43 +103,18 @@ flowchart TD
 
 ## Keyboard capture backends
 
-`KeyboardEventSourceFactory` picks how keys are observed. The **direct** build prefers a listen-only Quartz event tap when permission is granted; the **App Store** build always uses `NSEvent` monitors. If the tap fails to initialize, the factory falls back to monitors.
+Both channels prefer a listen-only Quartz event tap after Input Monitoring is granted. AppKit monitors are the fallback if tap creation fails. Registration alone does not prove sound delivery. Reconnect, press Tab in another app and return to check whether Clackinator received background input. This check keeps one Boolean in memory until the listener restarts. Preview does not change it.
 
 ```mermaid
 flowchart TD
-    Factory([KeyboardEventSourceFactory.make]) --> Channel{channel.prefersEventTap?}
-    Channel -->|App Store: no| Monitor["MonitorKeyboardEventSource<br/>NSEvent global + local monitors"]
-    Channel -->|Direct: yes| Perm{permissionStatus == .granted?}
-    Perm -->|no| Monitor
-    Perm -->|yes| Tap["EventTapKeyboardEventSource<br/>listen-only CGEvent tap"]
-    Tap --> TapOK{tap.start succeeded?}
-    TapOK -->|yes| UseTap([Use event tap])
-    TapOK -->|no| Monitor
-    Monitor --> UseMonitor([Use event monitors])
+    Factory([KeyboardEventSourceFactory.make]) --> Perm{Input Monitoring allowed?}
+    Perm -->|no| Local[Local events only]
+    Perm -->|yes| Tap{Listen-only event tap started?}
+    Tap -->|yes| UseTap[Use Quartz event tap]
+    Tap -->|no| Monitor[Try global and local AppKit monitors]
 ```
 
-| Backend | Used when | Behavior |
-|---------|-----------|----------|
-| **Listen-only event tap** | Direct build + granted permission + tap init OK | `CGEvent.tapCreate` with `.listenOnly`; does not modify events |
-| **Event monitor** | App Store build, denied/unknown permission, or tap fallback | Local monitor plus global monitor only with permission |
-
-Permission is checked via `CGPreflightListenEventAccess` / `CGRequestListenEventAccess` (Input Monitoring). Without it, global monitors do not deliver other apps’ keys; local capture still works inside Clackinator.
-
-```mermaid
-flowchart TD
-    Launch([App launch / activation / wake / periodic check]) --> Preflight["CGPreflightListenEventAccess"]
-    Preflight -->|true| Granted([permissionStatus: .granted])
-    Preflight -->|false| Requested{User requested access before?}
-    Requested -->|no| Unknown([permissionStatus: .unknown])
-    Requested -->|yes| Denied([permissionStatus: .denied])
-    User([User taps Grant Access]) --> Request["CGRequestListenEventAccess"]
-    Request --> Granted2{Granted?}
-    Granted2 -->|yes| Granted
-    Granted2 -->|no| Denied
-    Granted --> Restart["restartKeyboardEventSource"]
-    Denied --> Restart
-    Unknown --> Restart
-```
+The app checks permission at startup, on activation, after a workspace wake and periodically while enabled. If a request leaves access unavailable, Clackinator opens the Input Monitoring pane and explains how to enable the correct copy. The app checks again before installing a global listener.
 
 ## Sound packs
 

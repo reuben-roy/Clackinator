@@ -8,8 +8,18 @@ final class ClackinatorCoordinatorTests: XCTestCase {
     private final class PermissionManagerMock: KeyboardPermissionManaging {
         var granted = true
         func preflight() -> Bool { granted }
-        func requestAccess() -> Bool { true }
-        func openSystemSettings() {}
+        var requests = 0
+        var settingsVisits = 0
+        var requestResult = false
+        func requestAccess() -> Bool {
+            requests += 1
+            return requestResult
+        }
+        var canOpenSettings = true
+        func openSystemSettings() -> Bool {
+            settingsVisits += 1
+            return canOpenSettings
+        }
     }
 
     private final class LaunchAtLoginManagerMock: LaunchAtLoginManaging {
@@ -54,7 +64,11 @@ final class ClackinatorCoordinatorTests: XCTestCase {
         let backend: KeyboardCaptureBackend = .eventMonitor
         var onKeyEvent: ((KeyEvent) -> Void)?
         var stopped = false
-        func start() -> Bool { true }
+        var starts = 0
+        func start() -> Bool {
+            starts += 1
+            return true
+        }
         func stop() { stopped = true }
     }
 
@@ -170,5 +184,96 @@ final class ClackinatorCoordinatorTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(90))
         }
         await fulfillment(of: [rendered], timeout: 2)
+    }
+
+    func testDeniedRequestOpensSettingsAndNeverAssumesARequestIsAGrant() throws {
+        for channel in AppChannel.allCases {
+            let suite = "Clackinator.\(UUID())"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(true, forKey: "hasCompletedOnboarding")
+            let permission = PermissionManagerMock()
+            permission.granted = false
+            let coordinator = ClackinatorCoordinator(
+                channel: channel, defaults: defaults, permissionManager: permission,
+                launchAtLoginManager: LaunchAtLoginManagerMock()
+            )
+            var states: [KeyboardPermissionStatus] = []
+            coordinator.makeSource = { _, status, handler in
+                states.append(status)
+                let source = Source()
+                source.onKeyEvent = handler
+                return source
+            }
+            coordinator.start()
+            defer { coordinator.shutdown() }
+            coordinator.requestKeyboardAccess()
+            XCTAssertEqual(permission.settingsVisits, 1)
+            XCTAssertEqual(coordinator.permissionStatus, .denied)
+            XCTAssertTrue(coordinator.statusSummary.contains("Input Monitoring"))
+            permission.requestResult = true
+            permission.canOpenSettings = false
+            coordinator.requestKeyboardAccess()
+            XCTAssertTrue(coordinator.settingsOpenFailed)
+            XCTAssertTrue(coordinator.permissionGuidance.contains("manually"))
+            XCTAssertEqual(permission.settingsVisits, 2)
+            XCTAssertFalse(states.contains(.granted))
+            permission.granted = true
+            coordinator.refreshPermissionStatus()
+            XCTAssertEqual(states.last, .granted)
+            XCTAssertFalse(coordinator.settingsOpenFailed)
+            let requests = permission.requests
+            coordinator.requestKeyboardAccess()
+            XCTAssertEqual(permission.requests, requests)
+            XCTAssertEqual(permission.settingsVisits, 2)
+        }
+    }
+
+    func testPreviewAndLocalKeysCannotConfirmBackgroundInput() throws {
+        let suite = "Clackinator.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "hasCompletedOnboarding")
+        defaults.set(0.0, forKey: "masterVolume")
+        let permission = PermissionManagerMock()
+        let coordinator = ClackinatorCoordinator(
+            channel: .appStore, defaults: defaults, permissionManager: permission,
+            launchAtLoginManager: LaunchAtLoginManagerMock()
+        )
+        let source = Source()
+        coordinator.makeSource = { _, _, handler in
+            source.onKeyEvent = handler
+            return source
+        }
+        coordinator.start()
+        defer { coordinator.shutdown() }
+        let event = KeyEvent(keyCode: 48, phase: .down, isRepeat: false, modifiers: [], timestamp: 0)
+        coordinator.appIsActive = { true }
+        source.onKeyEvent?(event)
+        coordinator.appIsActive = { false }
+        coordinator.previewSelectedSoundPack()
+        XCTAssertFalse(coordinator.receivedBackgroundInput)
+        source.onKeyEvent?(event)
+        XCTAssertTrue(coordinator.receivedBackgroundInput)
+        coordinator.reconnect()
+        XCTAssertFalse(coordinator.receivedBackgroundInput)
+        source.onKeyEvent?(event)
+        permission.granted = false
+        coordinator.refreshPermissionStatus()
+        XCTAssertFalse(coordinator.receivedBackgroundInput)
+        source.onKeyEvent?(event)
+        XCTAssertFalse(coordinator.receivedBackgroundInput)
+    }
+
+    func testListenOnlyTapIsOnlyStartedAfterPermission() {
+        let tap = Source()
+        let local = KeyboardEventSourceFactory.start(permissionStatus: .denied, eventTap: tap) { _ in }
+        XCTAssertEqual(tap.starts, 0)
+        XCTAssertFalse(local === tap)
+        local.stop()
+        let global = KeyboardEventSourceFactory.start(permissionStatus: .granted, eventTap: tap) { _ in }
+        XCTAssertEqual(tap.starts, 1)
+        XCTAssertTrue(global === tap)
+        global.stop()
     }
 }

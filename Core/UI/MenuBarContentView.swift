@@ -105,19 +105,16 @@ public struct MenuBarContentView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(coordinator.permissionStatus.title)
                 .font(.subheadline.weight(.semibold))
-            Text(coordinator.permissionStatus.summary)
+            Text(coordinator.permissionGuidance)
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            HStack {
-                Button("Request Access") {
-                    coordinator.requestKeyboardAccess()
-                }
-
-                Button("Privacy Settings") {
-                    coordinator.openPrivacySettings()
-                }
-                .buttonStyle(.link)
+            if !coordinator.hasTeamSignature {
+                Text(coordinator.copyDescription).font(.caption)
+            } else if coordinator.permissionStatus == .unknown {
+                Button("Request Access") { coordinator.requestKeyboardAccess() }
+            } else {
+                Button("Open Input Monitoring") { coordinator.openPrivacySettings() }
             }
         }
         .padding(12)

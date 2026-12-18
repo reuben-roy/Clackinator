@@ -15,6 +15,26 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     public let channel: AppChannel
+    public let hasTeamSignature = KeyboardPermissionManager.hasTeamSignature
+    @Published public private(set) var settingsOpenFailed = false
+    @Published public private(set) var receivedBackgroundInput = false
+    var appIsActive = { NSApp?.isActive ?? false }
+
+    public var copyDescription: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        let label = hasTeamSignature ? channel.displayName : "Development copy without a team signature"
+        return "\(label) · Build \(version)"
+    }
+
+    public var permissionGuidance: String {
+        if settingsOpenFailed {
+            return "Open System Settings manually → Privacy & Security → Input Monitoring. Enable this copy of Clackinator."
+        }
+        if !hasTeamSignature {
+            return "This is a test copy. Quit it and open the signed app in Applications before granting access."
+        }
+        return permissionStatus.summary
+    }
 
     @Published public var isEnabled: Bool {
         didSet {
@@ -103,11 +123,13 @@ public final class ClackinatorCoordinator: ObservableObject {
         if inputUnavailable { return "Keyboard listener unavailable. Try Reconnect." }
         switch permissionStatus {
         case .granted:
-            return "Keyboard access granted. Secure input may pause sounds."
+            return receivedBackgroundInput
+                ? "Background input received since connecting."
+                : "Access allowed. Press a key in another app to check the connection."
         case .unknown:
             return "Allow Input Monitoring to play sounds in other apps."
         case .denied:
-            return "Access is denied. Clackinator will only react inside its own window."
+            return "Local only. Enable Input Monitoring for this copy of Clackinator."
         }
     }
 
@@ -197,7 +219,10 @@ public final class ClackinatorCoordinator: ObservableObject {
         let requested = defaults.bool(forKey: DefaultsKey.hasRequestedKeyboardPermission)
         let status: KeyboardPermissionStatus = permissionManager.preflight() ? .granted : (requested ? .denied : .unknown)
         let changed = permissionStatus != status
-        if changed { permissionStatus = status }
+        if changed {
+            permissionStatus = status
+            settingsOpenFailed = false
+        }
         let tapStopped = (keyboardEventSource as? EventTapKeyboardEventSource)?.isHealthy == false
         if running && isEnabled && (changed || keyboardEventSource == nil || tapStopped || inputUnavailable) {
             restartKeyboardEventSource()
@@ -205,6 +230,7 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     public func reconnect() {
+        receivedBackgroundInput = false
         keyboardEventSource?.stop()
         keyboardEventSource = nil
         inputUnavailable = false
@@ -213,13 +239,18 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     public func requestKeyboardAccess() {
-        defaults.set(true, forKey: DefaultsKey.hasRequestedKeyboardPermission)
-        _ = permissionManager.requestAccess()
+        if !permissionManager.preflight() {
+            defaults.set(true, forKey: DefaultsKey.hasRequestedKeyboardPermission)
+            permissionManager.requestAccess()
+        }
         reconnect()
+        if permissionStatus != .granted {
+            openPrivacySettings()
+        }
     }
 
     public func openPrivacySettings() {
-        permissionManager.openSystemSettings()
+        settingsOpenFailed = !permissionManager.openSystemSettings()
     }
 
     public func importCustomSoundPack() {
@@ -287,6 +318,7 @@ public final class ClackinatorCoordinator: ObservableObject {
 
     public func shutdown() {
         running = false
+        receivedBackgroundInput = false
         healthTimer?.invalidate()
         healthTimer = nil
         let center = NSWorkspace.shared.notificationCenter
@@ -328,6 +360,7 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     private func restartKeyboardEventSource() {
+        receivedBackgroundInput = false
         keyboardEventSource?.stop()
         keyboardEventSource = makeSource(channel, permissionStatus) { [weak self] keyEvent in
             self?.handleKeyEvent(keyEvent)
@@ -347,6 +380,9 @@ public final class ClackinatorCoordinator: ObservableObject {
             return
         }
 
+        if !receivedBackgroundInput, permissionStatus == .granted, !appIsActive() {
+            receivedBackgroundInput = true
+        }
         audioEngine.play(keyEvent)
     }
 
