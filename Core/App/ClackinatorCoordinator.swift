@@ -15,14 +15,14 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     public let channel: AppChannel
-    public let hasTeamSignature = KeyboardPermissionManager.hasTeamSignature
+    public let canRequestAccess = !ClackinatorLifecycle.isPreview && KeyboardPermissionManager.hasTeamSignature
     @Published public private(set) var settingsOpenFailed = false
     @Published public private(set) var receivedBackgroundInput = false
     var appIsActive = { NSApp?.isActive ?? false }
 
     public var copyDescription: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        let label = hasTeamSignature ? channel.displayName : "Development copy without a team signature"
+        let label = canRequestAccess ? channel.displayName : "Local development preview"
         return "\(label) · Build \(version)"
     }
 
@@ -30,7 +30,7 @@ public final class ClackinatorCoordinator: ObservableObject {
         if settingsOpenFailed {
             return "Open System Settings manually → Privacy & Security → Input Monitoring. Enable this copy of Clackinator."
         }
-        if !hasTeamSignature {
+        if !canRequestAccess {
             return "This is a test copy. Quit it and open the signed app in Applications before granting access."
         }
         return permissionStatus.summary
@@ -217,7 +217,7 @@ public final class ClackinatorCoordinator: ObservableObject {
 
     public func refreshPermissionStatus() {
         let requested = defaults.bool(forKey: DefaultsKey.hasRequestedKeyboardPermission)
-        let status: KeyboardPermissionStatus = permissionManager.preflight() ? .granted : (requested ? .denied : .unknown)
+        let status: KeyboardPermissionStatus = !ClackinatorLifecycle.isPreview && permissionManager.preflight() ? .granted : (requested ? .denied : .unknown)
         let changed = permissionStatus != status
         if changed {
             permissionStatus = status
@@ -239,6 +239,7 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     public func requestKeyboardAccess() {
+        guard !ClackinatorLifecycle.isPreview else { return }
         if !permissionManager.preflight() {
             defaults.set(true, forKey: DefaultsKey.hasRequestedKeyboardPermission)
             permissionManager.requestAccess()
@@ -250,6 +251,7 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     public func openPrivacySettings() {
+        guard !ClackinatorLifecycle.isPreview else { return }
         settingsOpenFailed = !permissionManager.openSystemSettings()
     }
 

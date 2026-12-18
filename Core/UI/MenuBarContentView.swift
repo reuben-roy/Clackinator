@@ -70,6 +70,7 @@ public struct MenuBarContentView: View {
             }
 
             Toggle("Launch at login", isOn: $coordinator.launchAtLoginEnabled)
+                .disabled(!ClackinatorLifecycle.allowsLoginItem)
 
             if coordinator.permissionStatus != .granted {
                 permissionCard
@@ -109,7 +110,7 @@ public struct MenuBarContentView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            if !coordinator.hasTeamSignature {
+            if !coordinator.canRequestAccess {
                 Text(coordinator.copyDescription).font(.caption)
             } else if coordinator.permissionStatus == .unknown {
                 Button("Request Access") { coordinator.requestKeyboardAccess() }

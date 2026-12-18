@@ -33,7 +33,7 @@ public final class KeyboardPermissionManager: KeyboardPermissionManaging {
         return NSWorkspace.shared.open(url)
     }
 
-    static var hasTeamSignature: Bool {
+    static let hasTeamSignature: Bool = {
         var code: SecCode?
         var staticCode: SecStaticCode?
         var info: CFDictionary?
@@ -42,5 +42,5 @@ public final class KeyboardPermissionManager: KeyboardPermissionManaging {
               SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
               let values = info as? [String: Any] else { return false }
         return values[kSecCodeInfoTeamIdentifier as String] as? String != nil
-    }
+    }()
 }

@@ -12,8 +12,6 @@ DERIVED_DATA_PATH="$ROOT_DIR/build/DerivedData"
 APP_BUNDLE="$DERIVED_DATA_PATH/Build/Products/Debug/$APP_NAME.app"
 APP_BINARY="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 
-pkill -x "$APP_NAME" >/dev/null 2>&1 || true
-
 build_app() {
   xcodebuild \
     -project "$PROJECT_PATH" \
@@ -25,7 +23,7 @@ build_app() {
 }
 
 open_app() {
-  /usr/bin/open -n "$APP_BUNDLE"
+  /usr/bin/open "$APP_BUNDLE" --args --local-preview
 }
 
 case "$MODE" in
@@ -35,7 +33,7 @@ case "$MODE" in
     ;;
   --debug|debug)
     build_app
-    lldb -- "$APP_BINARY"
+    lldb -- "$APP_BINARY" --local-preview
     ;;
   --logs|logs)
     build_app
@@ -49,9 +47,7 @@ case "$MODE" in
     ;;
   --verify|verify)
     build_app
-    open_app
-    sleep 2
-    pgrep -x "$APP_NAME" >/dev/null
+    "$APP_BINARY" --verify
     ;;
   *)
     echo "usage: $0 [run|--debug|--logs|--telemetry|--verify]" >&2

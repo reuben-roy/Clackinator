@@ -33,6 +33,8 @@ With log streaming:
 
 Both targets attempt a listen-only Quartz event tap after Input Monitoring is granted. AppKit monitors provide a fallback. Use the signed app for background checks. The unsigned debug app is for local preview and development.
 
+The development script explicitly passes `--local-preview`. This mode disables global monitoring, permission prompts and login registration. Quit an existing copy first if you intend to preview a different build. Running `./script/build_and_run.sh --verify` starts the exact binary with `--verify` and exits before app startup. Never use a running copy as evidence that a new build passed.
+
 ## Targets
 
 | Target | Purpose |
@@ -44,7 +46,7 @@ Both targets attempt a listen-only Quartz event tap after Input Monitoring is gr
 
 ## Runtime flow
 
-1. App shell starts and creates `ClackinatorCoordinator`.
+1. Before SwiftUI starts, the earliest launched Direct or App Store process wins. Opening a second signed copy reopens Settings in the first. Only the primary process creates `ClackinatorCoordinator`.
 2. Coordinator loads persisted settings from `UserDefaults`.
 3. Coordinator selects a keyboard event source through `KeyboardEventSourceFactory`.
 4. Key events are translated into `KeyEvent` values.

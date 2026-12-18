@@ -2,6 +2,12 @@ import SwiftUI
 import ClackinatorCore
 
 @main
+enum DirectEntryPoint {
+    @MainActor static func main() {
+        ClackinatorLifecycle.shared.launch { ClackinatorDirectApp.main() }
+    }
+}
+
 struct ClackinatorDirectApp: App {
     @NSApplicationDelegateAdaptor(DirectAppDelegate.self) private var appDelegate
 

@@ -66,9 +66,9 @@ public struct SettingsWindowView: View {
             Text("Input Monitoring lets Clackinator play sounds in other apps. Key presses are processed on this Mac and never saved.")
                 .font(.callout)
             HStack {
-                if coordinator.permissionStatus == .unknown && coordinator.hasTeamSignature {
+                if coordinator.permissionStatus == .unknown && coordinator.canRequestAccess {
                     Button("Request Access") { coordinator.requestKeyboardAccess() }
-                } else if coordinator.hasTeamSignature {
+                } else if coordinator.canRequestAccess {
                     Button("Open Input Monitoring") { coordinator.openPrivacySettings() }
                 }
                 Button("Show in Finder") {
@@ -165,6 +165,7 @@ public struct SettingsWindowView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Toggle("Enable keyboard sounds", isOn: $coordinator.isEnabled)
                 Toggle("Launch at login", isOn: $coordinator.launchAtLoginEnabled)
+                    .disabled(!ClackinatorLifecycle.allowsLoginItem)
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {

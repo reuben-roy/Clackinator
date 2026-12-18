@@ -57,6 +57,7 @@ file_refs = {}
   ],
   core_app_group => %w[
     ClackinatorCoordinator.swift
+    ClackinatorLifecycle.swift
     SettingsWindowController.swift
   ],
   core_audio_group => %w[
@@ -136,6 +137,7 @@ test_target = project.new_target(:unit_test_bundle, 'ClackinatorCoreTests', :osx
 
 core_source_files = %w[
   App/ClackinatorCoordinator.swift
+  App/ClackinatorLifecycle.swift
   App/SettingsWindowController.swift
   Audio/AudioPlaybackEngine.swift
   Audio/CustomSoundPackStore.swift

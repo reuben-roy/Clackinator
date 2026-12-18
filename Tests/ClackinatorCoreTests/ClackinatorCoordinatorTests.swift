@@ -5,6 +5,29 @@ import XCTest
 
 @MainActor
 final class ClackinatorCoordinatorTests: XCTestCase {
+    func testVerificationAndAdHocBuildsRequireExplicitPreview() {
+        for signed in [true, false] {
+            for preview in [true, false] {
+                XCTAssertFalse(ClackinatorLifecycle.permitsLaunch(signed: signed, preview: preview, verification: true))
+                XCTAssertEqual(
+                    ClackinatorLifecycle.permitsLaunch(signed: signed, preview: preview, verification: false),
+                    signed || preview
+                )
+            }
+        }
+    }
+
+    func testOldestProcessWinsEvenWhenProcessIDsWrap() {
+        let now = Date()
+        let candidates = [
+            LaunchCandidate(date: now.addingTimeInterval(1), pid: 10),
+            LaunchCandidate(date: now, pid: 200),
+            LaunchCandidate(date: now, pid: 100)
+        ]
+        XCTAssertEqual(candidates.min()?.pid, 100)
+        XCTAssertEqual(candidates.reversed().min()?.pid, 100)
+    }
+
     private final class PermissionManagerMock: KeyboardPermissionManaging {
         var granted = true
         func preflight() -> Bool { granted }
