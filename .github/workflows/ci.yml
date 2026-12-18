@@ -17,6 +17,9 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      - name: Install project generator
+        run: gem install xcodeproj -v 1.27.0 --no-document
+
       - name: Regenerate Xcode project
         run: ruby ./script/generate_xcodeproj.rb
 

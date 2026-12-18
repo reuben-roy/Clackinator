@@ -19,6 +19,9 @@ public final class ClackinatorCoordinator: ObservableObject {
     @Published public var isEnabled: Bool {
         didSet {
             guard hasLoadedSettings else { return }
+            if oldValue != isEnabled {
+                reconnect()
+            }
             defaults.set(isEnabled, forKey: DefaultsKey.isEnabled)
             ClackinatorLogger.app.info("Typing sounds enabled: \(self.isEnabled, privacy: .public)")
         }
@@ -94,11 +97,15 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     public var statusSummary: String {
+        if !isEnabled { return "Typing sounds are off." }
+        if masterVolume == 0 { return "Volume is muted." }
+        if audioUnavailable { return "Audio unavailable. Check your output and try Preview." }
+        if inputUnavailable { return "Keyboard listener unavailable. Try Reconnect." }
         switch permissionStatus {
         case .granted:
-            return "Listening globally with \(activeBackend.title.lowercased())."
+            return "Keyboard access granted. Secure input may pause sounds."
         case .unknown:
-            return "Open settings and grant keyboard access to hear other apps."
+            return "Allow Input Monitoring to play sounds in other apps."
         case .denied:
             return "Access is denied. Clackinator will only react inside its own window."
         }
@@ -111,6 +118,12 @@ public final class ClackinatorCoordinator: ObservableObject {
     private let launchAtLoginManager: any LaunchAtLoginManaging
     private var keyboardEventSource: (any KeyboardEventSource)?
     private var settingsWindowController: SettingsWindowController?
+    @Published public private(set) var audioUnavailable = false
+    @Published public private(set) var inputUnavailable = false
+    private var running = false
+    private var healthTimer: Timer?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    var makeSource = KeyboardEventSourceFactory.make
     private var hasLoadedSettings = false
 
     public init(
@@ -138,48 +151,71 @@ public final class ClackinatorCoordinator: ObservableObject {
             ?? "linear"
         let savedVolume = defaults.object(forKey: DefaultsKey.masterVolume) as? Double ?? 0.74
         let savedEnabled = defaults.object(forKey: DefaultsKey.isEnabled) as? Bool ?? true
-        let storedLaunchAtLogin = defaults.object(forKey: DefaultsKey.launchAtLoginEnabled) as? Bool
         let actualLaunchAtLogin = resolvedLaunchAtLoginManager.isEnabled()
 
         isEnabled = savedEnabled
         selectedSoundPackID = savedSoundPackID
-        masterVolume = savedVolume
-        launchAtLoginEnabled = storedLaunchAtLogin ?? actualLaunchAtLogin
+        masterVolume = savedVolume.isFinite ? max(0, min(1, savedVolume)) : 0.74
+        launchAtLoginEnabled = actualLaunchAtLogin
         hasCompletedOnboarding = defaults.object(forKey: DefaultsKey.hasCompletedOnboarding) as? Bool ?? false
 
         hasLoadedSettings = true
         _ = reloadSoundPacks(preferredSelection: savedSoundPackID)
-        resolvedAudioEngine.setMasterVolume(savedVolume)
+        resolvedAudioEngine.onFailureChanged = { [weak self] failed in self?.audioUnavailable = failed }
+        resolvedAudioEngine.setMasterVolume(masterVolume)
         refreshPermissionStatus()
     }
 
     public func start() {
-        restartKeyboardEventSource()
-        syncLaunchAtLogin()
+        guard !running else { return }
+        running = true
+        reconnect()
+        let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers = [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification].map {
+            center.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.reconnect() }
+            }
+        }
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.running, self.isEnabled else { return }
+                self.refreshPermissionStatus()
+            }
+        }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        healthTimer = timer
 
         if !hasCompletedOnboarding {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-                self?.presentSettings()
+                if self?.running == true { self?.presentSettings() }
             }
         }
     }
 
     public func refreshPermissionStatus() {
-        if permissionManager.preflight() {
-            permissionStatus = .granted
-            return
+        let requested = defaults.bool(forKey: DefaultsKey.hasRequestedKeyboardPermission)
+        let status: KeyboardPermissionStatus = permissionManager.preflight() ? .granted : (requested ? .denied : .unknown)
+        let changed = permissionStatus != status
+        if changed { permissionStatus = status }
+        let tapStopped = (keyboardEventSource as? EventTapKeyboardEventSource)?.isHealthy == false
+        if running && isEnabled && (changed || keyboardEventSource == nil || tapStopped || inputUnavailable) {
+            restartKeyboardEventSource()
         }
+    }
 
-        let hasRequested = defaults.bool(forKey: DefaultsKey.hasRequestedKeyboardPermission)
-        permissionStatus = hasRequested ? .denied : .unknown
+    public func reconnect() {
+        keyboardEventSource?.stop()
+        keyboardEventSource = nil
+        inputUnavailable = false
+        audioEngine.reset()
+        refreshPermissionStatus()
     }
 
     public func requestKeyboardAccess() {
         defaults.set(true, forKey: DefaultsKey.hasRequestedKeyboardPermission)
-        let granted = permissionManager.requestAccess()
-        permissionStatus = granted ? .granted : .denied
-        ClackinatorLogger.permissions.info("Keyboard access requested. Granted: \(granted, privacy: .public)")
-        restartKeyboardEventSource()
+        _ = permissionManager.requestAccess()
+        reconnect()
     }
 
     public func openPrivacySettings() {
@@ -214,7 +250,7 @@ public final class ClackinatorCoordinator: ObservableObject {
             soundPackErrorMessage = nil
         } catch {
             soundPackErrorMessage = error.localizedDescription
-            ClackinatorLogger.audio.error("Failed to delete custom sound pack \(id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            ClackinatorLogger.audio.error("Failed to delete custom sound pack \(id, privacy: .public): \(error.localizedDescription, privacy: .private)")
         }
     }
 
@@ -227,7 +263,8 @@ public final class ClackinatorCoordinator: ObservableObject {
 
         audioEngine.play(press)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.045) { [weak self] in
-            self?.audioEngine.play(release)
+            guard let self, self.running, self.isEnabled else { return }
+            self.audioEngine.play(release)
         }
     }
 
@@ -249,14 +286,19 @@ public final class ClackinatorCoordinator: ObservableObject {
     }
 
     public func shutdown() {
+        running = false
+        healthTimer?.invalidate()
+        healthTimer = nil
+        let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers.forEach { center.removeObserver($0) }
+        workspaceObservers.removeAll()
+        audioEngine.reset()
         keyboardEventSource?.stop()
         keyboardEventSource = nil
     }
 
     @discardableResult
     private func reloadSoundPacks(preferredSelection: String? = nil) -> String {
-        soundPackCatalog.reload()
-
         let packs = soundPackCatalog.availablePacks
         let resolvedSelection = packs.first(where: { $0.id == (preferredSelection ?? selectedSoundPackID) })?.id
             ?? builtInSoundPacks.first?.id
@@ -281,25 +323,27 @@ public final class ClackinatorCoordinator: ObservableObject {
             soundPackErrorMessage = nil
         } catch {
             soundPackErrorMessage = error.localizedDescription
-            ClackinatorLogger.audio.error("Failed to import custom sound pack: \(error.localizedDescription, privacy: .public)")
+            ClackinatorLogger.audio.error("Failed to import custom sound pack: \(error.localizedDescription, privacy: .private)")
         }
     }
 
     private func restartKeyboardEventSource() {
         keyboardEventSource?.stop()
-        keyboardEventSource = KeyboardEventSourceFactory.make(
-            channel: channel,
-            permissionStatus: permissionStatus
-        ) { [weak self] keyEvent in
+        keyboardEventSource = makeSource(channel, permissionStatus) { [weak self] keyEvent in
             self?.handleKeyEvent(keyEvent)
         }
 
+        if let monitor = keyboardEventSource as? MonitorKeyboardEventSource {
+            inputUnavailable = !monitor.hasLocalMonitor || (permissionStatus == .granted && !monitor.hasGlobalMonitor)
+        } else {
+            inputUnavailable = false
+        }
         activeBackend = keyboardEventSource?.backend ?? .eventMonitor
         ClackinatorLogger.input.info("Keyboard backend active: \(self.activeBackend.rawValue, privacy: .public)")
     }
 
     private func handleKeyEvent(_ keyEvent: KeyEvent) {
-        guard isEnabled else {
+        guard running, isEnabled else {
             return
         }
 
@@ -308,11 +352,16 @@ public final class ClackinatorCoordinator: ObservableObject {
 
     private func syncLaunchAtLogin() {
         do {
-            try launchAtLoginManager.update(enabled: launchAtLoginEnabled)
+            if launchAtLoginManager.isEnabled() != launchAtLoginEnabled {
+                try launchAtLoginManager.update(enabled: launchAtLoginEnabled)
+            }
             launchAtLoginError = nil
         } catch {
+            hasLoadedSettings = false
+            launchAtLoginEnabled = launchAtLoginManager.isEnabled()
+            hasLoadedSettings = true
             launchAtLoginError = error.localizedDescription
-            ClackinatorLogger.app.error("Launch at login update failed: \(error.localizedDescription, privacy: .public)")
+            ClackinatorLogger.app.error("Launch at login update failed: \(error.localizedDescription, privacy: .private)")
         }
     }
 }

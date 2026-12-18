@@ -8,18 +8,28 @@ public final class MonitorKeyboardEventSource: KeyboardEventSource {
     private var globalMonitor: Any?
     private var localMonitor: Any?
 
-    public init() {}
+    private let allowGlobal: Bool
+    var hasGlobalMonitor: Bool { globalMonitor != nil }
+    var hasLocalMonitor: Bool { localMonitor != nil }
+
+    public init(allowGlobal: Bool = false) {
+        self.allowGlobal = allowGlobal
+    }
+
+    deinit { stop() }
 
     @discardableResult
     public func start() -> Bool {
         guard globalMonitor == nil, localMonitor == nil else {
-            return true
+            return hasLocalMonitor && (!allowGlobal || hasGlobalMonitor)
         }
 
         let mask: NSEvent.EventTypeMask = [.keyDown, .keyUp, .flagsChanged]
 
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
-            self?.handle(event)
+        if allowGlobal {
+            globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+                self?.handle(event)
+            }
         }
 
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
@@ -27,7 +37,7 @@ public final class MonitorKeyboardEventSource: KeyboardEventSource {
             return event
         }
 
-        return true
+        return hasLocalMonitor && (!allowGlobal || hasGlobalMonitor)
     }
 
     public func stop() {

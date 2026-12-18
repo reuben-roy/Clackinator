@@ -41,6 +41,7 @@ public struct MenuBarContentView: View {
                         coordinator.previewSelectedSoundPack()
                     }
                     .buttonStyle(.link)
+                    .disabled(!coordinator.isEnabled || coordinator.masterVolume == 0)
                 }
 
                 Picker("Sound Pack", selection: $coordinator.selectedSoundPackID) {
@@ -49,6 +50,7 @@ public struct MenuBarContentView: View {
                     }
                 }
                 .pickerStyle(.menu)
+                .labelsHidden()
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -73,17 +75,6 @@ public struct MenuBarContentView: View {
                 permissionCard
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Backend")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Text(coordinator.backendSummary)
-                    .font(.caption)
-                Text(coordinator.activeBackend.summary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
             if let launchAtLoginError = coordinator.launchAtLoginError {
                 Text(launchAtLoginError)
                     .font(.caption)
@@ -93,8 +84,8 @@ public struct MenuBarContentView: View {
             Divider()
 
             HStack {
-                Button("Open Settings") {
-                    coordinator.presentSettings()
+                Button("Reconnect") {
+                    coordinator.reconnect()
                 }
 
                 Spacer()

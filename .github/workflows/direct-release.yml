@@ -19,6 +19,9 @@ on:
 jobs:
   package-and-publish:
     runs-on: macos-15
+    env:
+      HAS_CERT: ${{ secrets.BUILD_CERTIFICATE_P12 != '' }}
+      HAS_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
     permissions:
       contents: write
     steps:
@@ -31,11 +34,14 @@ jobs:
           xcode-version: latest-stable
 
       - name: Import signing certificates
-        if: ${{ secrets.BUILD_CERTIFICATE_P12 != '' }}
+        if: env.HAS_CERT == 'true'
         uses: apple-actions/import-codesign-certs@v3
         with:
           p12-file-base64: ${{ secrets.BUILD_CERTIFICATE_P12 }}
           p12-password: ${{ secrets.BUILD_CERTIFICATE_PASSWORD }}
+
+      - name: Install project generator
+        run: gem install xcodeproj -v 1.27.0 --no-document
 
       - name: Regenerate Xcode project
         run: ruby ./script/generate_xcodeproj.rb
@@ -70,7 +76,7 @@ jobs:
             ./build/export/clackinator.rb
 
       - name: Update Homebrew tap
-        if: ${{ inputs.tap-repository != '' && secrets.HOMEBREW_TAP_TOKEN != '' }}
+        if: inputs.tap-repository != '' && env.HAS_TAP_TOKEN == 'true'
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |

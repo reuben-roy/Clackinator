@@ -39,7 +39,7 @@ public struct SettingsWindowView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Clackinator")
                         .font(.system(size: 30, weight: .bold, design: .rounded))
-                    Text("Mechanical keyboard presence for every app on your Mac.")
+                    Text("Mechanical keyboard sounds for your Mac.")
                         .font(.headline)
                         .foregroundStyle(.secondary)
                 }
@@ -53,7 +53,7 @@ public struct SettingsWindowView: View {
                     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
 
-            Text("Current preset: \(coordinator.selectedSoundPack?.name ?? "Unknown")")
+            Text(coordinator.statusSummary)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }
@@ -61,27 +61,28 @@ public struct SettingsWindowView: View {
 
     private var permissionSection: some View {
         SettingsCard(title: "Keyboard Access", subtitle: coordinator.permissionStatus.summary) {
-            HStack(spacing: 10) {
-                statusBadge(title: coordinator.permissionStatus.title)
-
+            Text("Input Monitoring lets Clackinator play sounds in other apps. Key presses are processed on this Mac and never saved.")
+                .font(.callout)
+            HStack {
+                if coordinator.permissionStatus != .granted {
+                    Button("Request Access") { coordinator.requestKeyboardAccess() }
+                }
+                Button("Privacy Settings") { coordinator.openPrivacySettings() }
                 Spacer()
-
-                Button("Request Access") {
-                    coordinator.requestKeyboardAccess()
-                }
-
-                Button("Open Privacy Settings") {
-                    coordinator.openPrivacySettings()
-                }
+                Button("Reconnect") { coordinator.reconnect() }
             }
         }
     }
 
     private var soundSection: some View {
-        SettingsCard(title: "Sound Packs", subtitle: "Five built-in presets cover the original generated packs plus two sampled packs. Custom packs are sliced locally from one imported audio file.") {
+        SettingsCard(title: "Sound Packs", subtitle: "Choose a preset or import your own recording.") {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Built-In")
-                    .font(.headline)
+                HStack {
+                    Text("Built-In").font(.headline)
+                    Spacer()
+                    Button("Preview") { coordinator.previewSelectedSoundPack() }
+                        .disabled(!coordinator.isEnabled || coordinator.masterVolume == 0)
+                }
 
                 ForEach(coordinator.builtInSoundPacks) { pack in
                     Button {
@@ -99,7 +100,7 @@ public struct SettingsWindowView: View {
                         .font(.headline)
 
                     if coordinator.customSoundPacks.isEmpty {
-                        Text("Import an MP3, M4A, WAV, or AIFF clip to build a custom keyboard pack.")
+                        Text("Import an MP3, M4A, WAV, or AIFF clip. Sounds come from the first 10 seconds.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     } else {
@@ -118,6 +119,7 @@ public struct SettingsWindowView: View {
                                         coordinator.previewSelectedSoundPack()
                                     }
                                     .buttonStyle(.link)
+                                    .disabled(!coordinator.isEnabled || coordinator.masterVolume == 0)
 
                                     Button("Delete", role: .destructive) {
                                         coordinator.deleteCustomSoundPack(id: pack.id)
@@ -144,6 +146,7 @@ public struct SettingsWindowView: View {
                         coordinator.previewSelectedSoundPack()
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(!coordinator.isEnabled || coordinator.masterVolume == 0)
 
                     Spacer()
                 }
@@ -152,7 +155,7 @@ public struct SettingsWindowView: View {
     }
 
     private var behaviorSection: some View {
-        SettingsCard(title: "Behavior", subtitle: "Clackinator stays local, offline, and lightweight. Settings are stored in UserDefaults.") {
+        SettingsCard(title: "Behavior", subtitle: "Preferences are saved on this Mac.") {
             VStack(alignment: .leading, spacing: 12) {
                 Toggle("Enable keyboard sounds", isOn: $coordinator.isEnabled)
                 Toggle("Launch at login", isOn: $coordinator.launchAtLoginEnabled)
@@ -179,7 +182,7 @@ public struct SettingsWindowView: View {
     }
 
     private var statusSection: some View {
-        SettingsCard(title: "Runtime", subtitle: "The direct build prefers a listen-only Quartz event tap. The App Store build uses AppKit monitors until the sandbox path is fully validated.") {
+        SettingsCard(title: "Troubleshooting", subtitle: "If sounds stop, check the output device and try Reconnect. macOS may block keyboard events during secure input.") {
             VStack(alignment: .leading, spacing: 10) {
                 runtimeRow(label: "Channel", value: coordinator.channel.displayName)
                 runtimeRow(label: "Backend", value: coordinator.backendSummary)
@@ -191,10 +194,10 @@ public struct SettingsWindowView: View {
     private var footer: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text("No analytics. No cloud sync. No copied Klack assets.")
+                Text("No analytics or cloud sync.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("App Store release remains gated on validated sandbox behavior for background key listening.")
+                Link("Privacy Policy", destination: URL(string: "https://github.com/reuben-roy/Clackinator/blob/main/docs/privacy.md")!)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -253,13 +256,6 @@ public struct SettingsWindowView: View {
         }
     }
 
-    private func statusBadge(title: String) -> some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(.thinMaterial, in: Capsule())
-    }
 }
 
 private struct SettingsCard<Content: View>: View {

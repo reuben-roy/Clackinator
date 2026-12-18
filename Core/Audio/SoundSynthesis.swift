@@ -147,22 +147,29 @@ enum SoundSynthesizer {
         }
 
         let sampleRate = format.sampleRate
+        let reboundDelay = Double.random(in: 0.0022...0.0046, using: &generator)
+        var filteredNoise = 0.0
 
         for frame in 0..<frameCount {
             let time = Double(frame) / sampleRate
-            let attack = min(1.0, time / 0.0015)
+            let attack = min(1.0, time / 0.00035)
             let bodyEnvelope = exp(-time / recipe.decay)
             let clickEnvelope = exp(-time / max(recipe.decay * 0.18, 0.002))
             let noiseEnvelope = exp(-time / max(recipe.decay * 0.32, 0.003))
 
-            let body = sin(2.0 * .pi * recipe.bodyFrequency * time) * recipe.bodyMix * bodyEnvelope
-            let overtone = sin(2.0 * .pi * recipe.overtoneFrequency * time) * recipe.bodyMix * 0.36 * bodyEnvelope
+            let bodyTime = time + 0.0007 * (1 - exp(-time / 0.003))
+            let body = sin(2.0 * .pi * recipe.bodyFrequency * bodyTime) * recipe.bodyMix * bodyEnvelope
+            let overtone = sin(2.0 * .pi * recipe.overtoneFrequency * time) * recipe.bodyMix * 0.54 * bodyEnvelope * bodyEnvelope
             let click = sin(2.0 * .pi * recipe.clickFrequency * time) * recipe.clickMix * clickEnvelope
-            let noise = Double.random(in: -1.0...1.0, using: &generator) * recipe.noiseMix * noiseEnvelope
-            let transient = sin(2.0 * .pi * (recipe.clickFrequency * 1.8) * time) * recipe.clickMix * 0.18 * clickEnvelope
-
-            let dry = (body + overtone + click + noise + transient) * attack * recipe.gain
-            channel[frame] = Float(max(-0.95, min(0.95, dry)))
+            let noise = Double.random(in: -1.0...1.0, using: &generator)
+            filteredNoise += 0.42 * (noise - filteredNoise)
+            let impact = filteredNoise * recipe.noiseMix * 2.6 * noiseEnvelope
+            let reboundTime = max(0, time - reboundDelay)
+            let rebound = sin(2 * .pi * recipe.clickFrequency * 0.61 * reboundTime)
+                * exp(-reboundTime / 0.002) * recipe.clickMix * 0.32
+            let tail = min(1, Double(frameCount - 1 - frame) / (sampleRate * 0.005))
+            let dry = (body + overtone + click + impact + rebound) * attack * recipe.gain
+            channel[frame] = Float(0.62 * tanh(dry) * tail * tail)
         }
 
         return buffer

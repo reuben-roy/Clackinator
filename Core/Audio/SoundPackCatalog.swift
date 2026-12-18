@@ -60,12 +60,12 @@ public final class SoundPackCatalog {
                 do {
                     return try makeCustomPack(from: record)
                 } catch {
-                    ClackinatorLogger.audio.error("Failed to load custom sound pack \(record.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                    ClackinatorLogger.audio.error("Failed to load custom sound pack \(record.id, privacy: .public): \(error.localizedDescription, privacy: .private)")
                     return nil
                 }
             }
         } catch {
-            ClackinatorLogger.audio.error("Failed to load custom sound pack index: \(error.localizedDescription, privacy: .public)")
+            ClackinatorLogger.audio.error("Failed to load custom sound pack index: \(error.localizedDescription, privacy: .private)")
             return []
         }
     }

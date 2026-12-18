@@ -1,6 +1,12 @@
 # Clackinator
 
-Clackinator is a native macOS menu bar utility that plays mechanical-style keyboard sounds while you type. The repository ships two app targets that share one framework:
+Clackinator is a native macOS menu bar utility that plays mechanical-style keyboard sounds while you type. Choose from five original sounds or import your own audio. No account is needed. Input Monitoring is optional for preview and required for background typing.
+
+[Setup and troubleshooting](docs/support.md) · [Privacy policy](docs/privacy.md)
+
+## Building from source
+
+The repository contains two targets sharing one framework:
 
 | Target | Bundle ID | Distribution |
 |--------|-----------|--------------|
@@ -11,7 +17,7 @@ Shared behavior lives in the **`ClackinatorCore`** framework: global key capture
 
 ## Getting started
 
-1. Regenerate the Xcode project (required after adding or removing Swift files):
+1. Install the generator dependency with `gem install xcodeproj -v 1.27.0`. Regenerate the Xcode project (required after adding or removing Swift files):
    ```bash
    ruby ./script/generate_xcodeproj.rb
    ```
@@ -76,6 +82,8 @@ flowchart TB
 
 ## Runtime: from keystroke to sound
 
+The engine starts on demand, drops busy repeats, and interrupts the voice nearest completion under saturation. After an output configuration change it discards stale players. Failed starts are visible in the UI and retry on a subsequent event after one second. The graph is released after 15–30 seconds of inactivity.
+
 When typing sounds are enabled and a key event arrives, the coordinator forwards it to the audio engine. The engine classifies the key, picks a sample for the active pack and phase (down/up), and schedules playback on one of several pooled `AVAudioPlayerNode` instances.
 
 ```mermaid
@@ -113,13 +121,13 @@ flowchart TD
 | Backend | Used when | Behavior |
 |---------|-----------|----------|
 | **Listen-only event tap** | Direct build + granted permission + tap init OK | `CGEvent.tapCreate` with `.listenOnly`; does not modify events |
-| **Event monitor** | App Store build, denied/unknown permission, or tap fallback | `NSEvent.addGlobalMonitorForEvents` + local monitor |
+| **Event monitor** | App Store build, denied/unknown permission, or tap fallback | Local monitor plus global monitor only with permission |
 
 Permission is checked via `CGPreflightListenEventAccess` / `CGRequestListenEventAccess` (Input Monitoring). Without it, global monitors do not deliver other apps’ keys; local capture still works inside Clackinator.
 
 ```mermaid
 flowchart TD
-    Launch([App launch / become active]) --> Preflight["CGPreflightListenEventAccess"]
+    Launch([App launch / activation / wake / periodic check]) --> Preflight["CGPreflightListenEventAccess"]
     Preflight -->|true| Granted([permissionStatus: .granted])
     Preflight -->|false| Requested{User requested access before?}
     Requested -->|no| Unknown([permissionStatus: .unknown])
@@ -135,14 +143,13 @@ flowchart TD
 
 ## Sound packs
 
-Built-in packs come from two pipelines. **Synthesized** packs (`Linear`, `Tactile`, `Clicky`) are procedurally generated at startup from timbre recipes in `SoundSynthesis`. **Sampled** packs (`Burst`, `Workbench`) slice bundled MP3s in `Core/Audio/Resources/`. **Custom** packs import a user-provided audio file; `SampledSoundPackRenderer` detects transients and builds per–key-class, per-phase PCM buffers stored under Application Support.
+The five built-in packs are synthesized locally. Burst and Workbench retain their original selection IDs and use new synthesized sounds. Custom packs slice the first ten seconds of a local audio file. See [customization](docs/customization.md).
 
 ```mermaid
 flowchart LR
     subgraph BuiltIn["Built-in packs"]
-        Synth["SoundSynthesizer<br/>Linear, Tactile, Clicky"]
-        Bundled["Bundled MP3s<br/>Burst, Workbench"]
-    end
+        Synth["SoundSynthesizer<br/>Linear, Tactile, Clicky, Burst, Workbench"]
+        end
 
     subgraph Custom["Custom packs"]
         Import["NSOpenPanel<br/>mp3, m4a, wav, aiff"]
@@ -152,7 +159,6 @@ flowchart LR
 
     Library["SoundPackLibrary.all"] --> Catalog["SoundPackCatalog"]
     Synth --> Library
-    Bundled --> Library
     Import --> Store --> Slice --> Catalog
     Catalog --> Engine["AudioPlaybackEngine<br/>replacePacks / activatePack"]
 ```
@@ -164,8 +170,8 @@ Each `SoundPack` holds `AVAudioPCMBuffer` groups keyed by `(KeyClass, KeyPhase)`
 | `linear` | Synthesis | Soft, low-resonance taps |
 | `tactile` | Synthesis | Mid bump, woody click |
 | `clicky` | Synthesis | Bright, short decay |
-| `burst` | Sampled MP3s | Short typing bursts |
-| `workbench` | Sampled MP3s | Longer, heavier desk feel |
+| `burst` | Synthesis | Fast, dry snaps |
+| `workbench` | Synthesis | Deep wooden resonance |
 | *(custom)* | User import | Sliced from one audio file |
 
 ## Coordinator and settings
@@ -176,7 +182,7 @@ Each `SoundPack` holds `AVAudioPCMBuffer` groups keyed by `(KeyClass, KeyPhase)`
 stateDiagram-v2
     [*] --> Idle: init + load UserDefaults
     Idle --> Listening: start() → restartKeyboardEventSource
-    Listening --> Listening: permission / pack / enable changes
+    Listening --> Listening: permission / wake / enable changes
     Listening --> SettingsOpen: presentSettings()
     SettingsOpen --> Listening: close window
     Listening --> [*]: shutdown() stops event source
@@ -227,7 +233,7 @@ flowchart TB
 | `App/Direct/` | `ClackinatorDirectApp`, `DirectAppDelegate` |
 | `App/AppStore/` | `ClackinatorAppStoreApp`, `AppStoreAppDelegate` |
 | `Core/App/` | `ClackinatorCoordinator`, `SettingsWindowController` |
-| `Core/Audio/` | Playback, packs, synthesis, sampled renderer, bundled MP3s |
+| `Core/Audio/` | Playback, packs, synthesis, imported audio renderer |
 | `Core/Input/` | Event tap, monitors, classifier, factory |
 | `Core/Models/` | `KeyEvent`, `KeyClass`, `AppChannel` |
 | `Core/Support/` | Permissions, logging, launch-at-login |

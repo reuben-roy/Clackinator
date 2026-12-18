@@ -1,5 +1,6 @@
 #!/usr/bin/env ruby
 require 'fileutils'
+gem 'xcodeproj', '= 1.27.0'
 require 'xcodeproj'
 
 ROOT = File.expand_path('..', __dir__)
@@ -10,7 +11,14 @@ LEGACY_PROJECT_PATH = File.join(ROOT, 'KeyTok.xcodeproj')
   FileUtils.rm_rf(path)
 end
 
-project = Xcodeproj::Project.new(PROJECT_PATH)
+class ClackinatorProject < Xcodeproj::Project
+  def generate_uuid
+    @next_id = (@next_id || 0) + 1
+    format('%024X', @next_id)
+  end
+end
+
+project = ClackinatorProject.new(PROJECT_PATH)
 project.root_object.attributes['LastUpgradeCheck'] = '1640'
 
 main_group = project.main_group
@@ -21,7 +29,6 @@ app_store_group = app_group.new_group('AppStore', 'AppStore')
 core_group = main_group.new_group('Core', 'Core')
 core_app_group = core_group.new_group('App', 'App')
 core_audio_group = core_group.new_group('Audio', 'Audio')
-core_audio_resources_group = core_audio_group.new_group('Resources', 'Resources')
 core_input_group = core_group.new_group('Input', 'Input')
 core_models_group = core_group.new_group('Models', 'Models')
 core_support_group = core_group.new_group('Support', 'Support')
@@ -61,14 +68,6 @@ file_refs = {}
     SoundPackLibrary.swift
     SoundSynthesis.swift
   ],
-  core_audio_resources_group => %w[
-    burst-fast-typing.mp3
-    burst-keyboard-clacking.mp3
-    burst-typing-burst.mp3
-    workbench-hard-keyboard.mp3
-    workbench-keyboard-typing.mp3
-    workbench-old-computer-typing.mp3
-  ],
   core_input_group => %w[
     EventTapKeyboardEventSource.swift
     KeyClassifier.swift
@@ -101,6 +100,8 @@ file_refs = {}
     SoundPackLibraryTests.swift
   ],
   config_group => %w[
+    Clackinator.icns
+    PrivacyInfo.xcprivacy
     ClackinatorAppStore-Info.plist
     ClackinatorAppStore.entitlements
     ClackinatorDirect-Info.plist
@@ -160,15 +161,6 @@ core_source_files = %w[
   UI/SettingsWindowView.swift
 ]
 
-core_resource_files = %w[
-  Resources/burst-fast-typing.mp3
-  Resources/burst-keyboard-clacking.mp3
-  Resources/burst-typing-burst.mp3
-  Resources/workbench-hard-keyboard.mp3
-  Resources/workbench-keyboard-typing.mp3
-  Resources/workbench-old-computer-typing.mp3
-]
-
 direct_source_files = %w[
   Direct/DirectAppDelegate.swift
   Direct/ClackinatorDirectApp.swift
@@ -189,9 +181,7 @@ test_source_files = %w[
 ]
 
 core_target.add_file_references(core_source_files.map { |path| file_refs[File.basename(path)] })
-core_resource_files.each do |path|
-  core_target.resources_build_phase.add_file_reference(file_refs[File.basename(path)], true)
-end
+core_target.resources_build_phase.add_file_reference(file_refs['PrivacyInfo.xcprivacy'], true)
 direct_target.add_file_references(direct_source_files.map { |path| file_refs[File.basename(path)] })
 app_store_target.add_file_references(app_store_source_files.map { |path| file_refs[File.basename(path)] })
 test_target.add_file_references(test_source_files.map { |path| file_refs[File.basename(path)] })
@@ -202,6 +192,8 @@ test_target.add_file_references(test_source_files.map { |path| file_refs[File.ba
 end
 
 [direct_target, app_store_target].each do |target|
+  target.resources_build_phase.add_file_reference(file_refs['Clackinator.icns'], true)
+  target.resources_build_phase.add_file_reference(file_refs['PrivacyInfo.xcprivacy'], true)
   embed_phase = target.copy_files_build_phases.find { |phase| phase.display_name == 'Embed Frameworks' } || target.new_copy_files_build_phase('Embed Frameworks')
   embed_phase.dst_subfolder_spec = '10'
   build_file = embed_phase.add_file_reference(core_target.product_reference, true)
@@ -211,18 +203,19 @@ end
 common_target_settings = {
   'MACOSX_DEPLOYMENT_TARGET' => '14.0',
   'SWIFT_VERSION' => '5.0',
-  'MARKETING_VERSION' => '0.1.0',
-  'CURRENT_PROJECT_VERSION' => '1',
+  'MARKETING_VERSION' => '1.0',
+  'CURRENT_PROJECT_VERSION' => '3',
   'CLANG_ENABLE_MODULES' => 'YES',
   'ENABLE_HARDENED_RUNTIME' => 'YES',
   'SWIFT_STRICT_CONCURRENCY' => 'minimal'
 }
 
 project.build_configurations.each do |configuration|
-  configuration.build_settings['DEBUG_INFORMATION_FORMAT'] = 'dwarf'
+  configuration.build_settings['DEBUG_INFORMATION_FORMAT'] = configuration.name == 'Release' ? 'dwarf-with-dsym' : 'dwarf'
 end
 
 core_target.build_configurations.each do |configuration|
+  configuration.build_settings['CODE_SIGN_STYLE'] = 'Automatic'
   configuration.build_settings.merge!(common_target_settings)
   configuration.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.clackinator.core'
   configuration.build_settings['PRODUCT_NAME'] = 'ClackinatorCore'
@@ -284,6 +277,9 @@ test_target.build_configurations.each do |configuration|
     configuration.build_settings['CODE_SIGNING_REQUIRED'] = 'NO'
   end
 end
+
+app_store_target.product_reference.name = 'Clackinator (App Store).app'
+project.predictabilize_uuids
 
 def save_scheme(project_path, scheme_name, build_targets:, launch_target: nil, test_target: nil)
   scheme = Xcodeproj::XCScheme.new

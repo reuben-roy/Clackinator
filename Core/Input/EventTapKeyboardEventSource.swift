@@ -30,19 +30,34 @@ public final class EventTapKeyboardEventSource: KeyboardEventSource {
             return false
         }
 
-        let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0)
+        guard let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0) else {
+            CFMachPortInvalidate(eventTap)
+            return false
+        }
         CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
         CGEvent.tapEnable(tap: eventTap, enable: true)
 
         self.eventTap = eventTap
         self.runLoopSource = runLoopSource
 
+        guard isHealthy else {
+            stop()
+            return false
+        }
         return true
     }
+
+    var isHealthy: Bool {
+        guard let eventTap else { return false }
+        return CFMachPortIsValid(eventTap) && CGEvent.tapIsEnabled(tap: eventTap)
+    }
+
+    deinit { stop() }
 
     public func stop() {
         if let eventTap {
             CGEvent.tapEnable(tap: eventTap, enable: false)
+            CFMachPortInvalidate(eventTap)
         }
 
         if let runLoopSource {
@@ -64,11 +79,20 @@ public final class EventTapKeyboardEventSource: KeyboardEventSource {
     }
 
     private func handle(eventType: CGEventType, event: CGEvent) {
+        if eventType == .tapDisabledByTimeout || eventType == .tapDisabledByUserInput {
+            if let eventTap, CFMachPortIsValid(eventTap) {
+                CGEvent.tapEnable(tap: eventTap, enable: true)
+            }
+            return
+        }
         guard let keyEvent = translate(eventType: eventType, event: event) else {
             return
         }
 
-        onKeyEvent?(keyEvent)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.eventTap != nil else { return }
+            self.onKeyEvent?(keyEvent)
+        }
     }
 
     private func translate(eventType: CGEventType, event: CGEvent) -> KeyEvent? {

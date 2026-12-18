@@ -1,9 +1,7 @@
 import Foundation
 
 public enum SoundPackLibrary {
-    public static let all: [SoundPack] = synthesizedPacks + sampledPacks
-
-    private static let synthesizedPacks: [SoundPack] = recipes.map { recipe in
+    public static let all: [SoundPack] = recipes.map { recipe in
         SoundPack(
             id: recipe.id,
             name: recipe.name,
@@ -12,15 +10,6 @@ public enum SoundPackLibrary {
             pitchJitterRange: recipe.pitchJitterRange,
             sampleGroups: SoundSynthesizer.renderSamples(for: recipe)
         )
-    }
-
-    private static let sampledPacks: [SoundPack] = sampledDefinitions.compactMap { definition in
-        do {
-            return try SampledSoundPackRenderer.renderPack(from: definition)
-        } catch {
-            ClackinatorLogger.audio.error("Failed to load bundled sampled pack \(definition.id, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            return nil
-        }
     }
 
     public static func pack(id: String) -> SoundPack? {
@@ -81,33 +70,30 @@ public enum SoundPackLibrary {
                 decay: 0.015,
                 gain: 0.74
             )
-        )
-    ]
-
-    private static let sampledDefinitions: [SampledPackDefinition] = [
-        SampledPackDefinition(
+        ),
+        PackRecipe(
             id: "burst",
             name: "Burst",
-            summary: "Short, lively sampled typing bursts with clipped mechanical chatter and quick rebounds.",
-            gain: 0.9,
-            pitchJitterRange: -0.028...0.028,
-            resourceNames: [
-                "burst-fast-typing.mp3",
-                "burst-keyboard-clacking.mp3",
-                "burst-typing-burst.mp3"
-            ]
+            summary: "A fast, dry snap with a light spring return for rapid typing.",
+            gain: 0.87,
+            pitchJitterRange: -0.045...0.045,
+            baseRecipe: TimbreRecipe(
+                bodyFrequency: 246, overtoneFrequency: 670, clickFrequency: 3_180,
+                bodyMix: 0.48, clickMix: 0.52, noiseMix: 0.32,
+                duration: 0.029, decay: 0.010, gain: 0.77
+            )
         ),
-        SampledPackDefinition(
+        PackRecipe(
             id: "workbench",
             name: "Workbench",
-            summary: "Longer sampled keyboard beds carved into denser workday taps with a heavier desk feel.",
-            gain: 0.92,
-            pitchJitterRange: -0.024...0.024,
-            resourceNames: [
-                "workbench-keyboard-typing.mp3",
-                "workbench-old-computer-typing.mp3",
-                "workbench-hard-keyboard.mp3"
-            ]
+            summary: "A deep, hollow knock with a longer wooden resonance.",
+            gain: 0.91,
+            pitchJitterRange: -0.02...0.02,
+            baseRecipe: TimbreRecipe(
+                bodyFrequency: 119, overtoneFrequency: 288, clickFrequency: 1_180,
+                bodyMix: 0.83, clickMix: 0.32, noiseMix: 0.19,
+                duration: 0.066, decay: 0.024, gain: 0.74
+            )
         )
     ]
 }

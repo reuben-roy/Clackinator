@@ -18,9 +18,11 @@ public enum KeyboardEventSourceFactory {
             ClackinatorLogger.input.warning("Falling back to NSEvent monitors after event tap initialization failed.")
         }
 
-        let monitor = MonitorKeyboardEventSource()
+        let monitor = MonitorKeyboardEventSource(allowGlobal: permissionStatus == .granted)
         monitor.onKeyEvent = onKeyEvent
-        _ = monitor.start()
+        if !monitor.start() {
+            ClackinatorLogger.input.error("Could not install all keyboard monitors.")
+        }
         return monitor
     }
 }
