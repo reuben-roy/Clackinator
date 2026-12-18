@@ -4,17 +4,16 @@ Clackinator is already structured for customization through sound packs, setting
 
 ## Sound packs
 
-Built-in sound packs come from two sources:
+Built-ins use original synthesis. Imports use local recordings.
 
 | Source | Code path | Notes |
 | --- | --- | --- |
 | Procedural synthesis | `Core/Audio/SoundSynthesis.swift` | Good for small, deterministic packs with no bundled assets |
-| Bundled samples | `Core/Audio/Resources/`, `SampledSoundPackRenderer` | Good for real keyboard recordings |
-| User imports | `CustomSoundPackStore` | One user-provided audio file is sliced and stored under Application Support |
+| User imports | `CustomSoundPackStore` | The file is copied to Application Support. Only the first 10 seconds are analyzed |
 
 When adding a built-in pack:
 
-1. Add synthesis logic or audio resources.
+1. Add a synthesis recipe. Include provenance and distribution rights for any new recordings.
 2. Register the pack in the sound-pack library/catalog.
 3. Add tests for catalog visibility or rendering behavior.
 4. Regenerate the Xcode project if files or resources changed.

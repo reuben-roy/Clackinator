@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "29DB365A7382032B09F01E6B"
+               BlueprintIdentifier = "6DCF607832F0F316828D094D22182BE1"
                BuildableName = "ClackinatorCore.framework"
                BlueprintName = "ClackinatorCore"
                ReferencedContainer = "container:Clackinator.xcodeproj">
@@ -28,7 +28,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "A0ED6A096FF76DBF75141376"
+               BlueprintIdentifier = "0E6986150473AA332921A0625182C582"
                BuildableName = "Clackinator.app"
                BlueprintName = "ClackinatorDirect"
                ReferencedContainer = "container:Clackinator.xcodeproj">
@@ -45,7 +45,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "A0ED6A096FF76DBF75141376"
+            BlueprintIdentifier = "0E6986150473AA332921A0625182C582"
             BuildableName = "Clackinator.app"
             BlueprintName = "ClackinatorDirect"
             ReferencedContainer = "container:Clackinator.xcodeproj">
@@ -56,7 +56,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "958E61DEB146FEA83A09A0F4"
+               BlueprintIdentifier = "A96E800287E098DBA84757EA31A28CF1"
                BuildableName = "ClackinatorCoreTests.xctest"
                BlueprintName = "ClackinatorCoreTests"
                ReferencedContainer = "container:Clackinator.xcodeproj">
@@ -78,7 +78,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "A0ED6A096FF76DBF75141376"
+            BlueprintIdentifier = "0E6986150473AA332921A0625182C582"
             BuildableName = "Clackinator.app"
             BlueprintName = "ClackinatorDirect"
             ReferencedContainer = "container:Clackinator.xcodeproj">
@@ -95,7 +95,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "A0ED6A096FF76DBF75141376"
+            BlueprintIdentifier = "0E6986150473AA332921A0625182C582"
             BuildableName = "Clackinator.app"
             BlueprintName = "ClackinatorDirect"
             ReferencedContainer = "container:Clackinator.xcodeproj">

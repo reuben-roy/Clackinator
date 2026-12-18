@@ -1,24 +1,12 @@
 import AVFoundation
 import Foundation
 
-struct SampledPackDefinition {
-    let id: String
-    let name: String
-    let summary: String
-    let gain: Float
-    let pitchJitterRange: ClosedRange<Double>
-    let resourceNames: [String]
-}
-
 enum SampledSoundPackRendererError: LocalizedError {
-    case missingBundledResource(String)
     case unreadableAudioFile(String)
     case noUsableSamples(String)
 
     var errorDescription: String? {
         switch self {
-        case let .missingBundledResource(name):
-            return "Missing bundled audio resource: \(name)"
         case let .unreadableAudioFile(name):
             return "Unable to decode audio file: \(name)"
         case let .noUsableSamples(name):
@@ -28,31 +16,6 @@ enum SampledSoundPackRendererError: LocalizedError {
 }
 
 enum SampledSoundPackRenderer {
-    static func renderPack(from definition: SampledPackDefinition, bundle: Bundle = .keyTokCore) throws -> SoundPack {
-        let urls = try definition.resourceNames.map { resourceName -> URL in
-            guard let url = bundle.resourceURL(named: resourceName) else {
-                throw SampledSoundPackRendererError.missingBundledResource(resourceName)
-            }
-
-            return url
-        }
-
-        let sampleGroups = try renderSamples(
-            from: urls,
-            seedPrefix: definition.id,
-            pitchJitterRange: definition.pitchJitterRange
-        )
-
-        return SoundPack(
-            id: definition.id,
-            name: definition.name,
-            summary: definition.summary,
-            gain: definition.gain,
-            pitchJitterRange: definition.pitchJitterRange,
-            sampleGroups: sampleGroups
-        )
-    }
-
     static func renderSamples(
         from urls: [URL],
         seedPrefix: String,
@@ -99,6 +62,9 @@ enum SampledSoundPackRenderer {
             )
         }
 
+        guard generated.values.allSatisfy({ !$0.isEmpty }) else {
+            throw SampledSoundPackRendererError.noUsableSamples(urls.first?.lastPathComponent ?? seedPrefix)
+        }
         return generated
     }
 
@@ -163,12 +129,18 @@ enum SampledSoundPackRenderer {
             throw SampledSoundPackRendererError.unreadableAudioFile(url.lastPathComponent)
         }
 
-        let frameCapacity = AVAudioFrameCount(max(sourceFile.length, 1))
+        let rate = sourceFile.processingFormat.sampleRate
+        let channels = sourceFile.processingFormat.channelCount
+        guard rate.isFinite, (8_000...192_000).contains(rate), (1...8).contains(channels),
+              sourceFile.length > 0 else {
+            throw SampledSoundPackRendererError.unreadableAudioFile(url.lastPathComponent)
+        }
+        let frameCapacity = AVAudioFrameCount(min(sourceFile.length, Int64(rate * 10)))
         guard let sourceBuffer = AVAudioPCMBuffer(pcmFormat: sourceFile.processingFormat, frameCapacity: frameCapacity) else {
             throw SampledSoundPackRendererError.unreadableAudioFile(url.lastPathComponent)
         }
 
-        try sourceFile.read(into: sourceBuffer)
+        try sourceFile.read(into: sourceBuffer, frameCount: frameCapacity)
 
         let monoBuffer = downmixToMono(sourceBuffer)
         if monoBuffer.format.sampleRate == SoundSynthesizer.format.sampleRate {
@@ -272,6 +244,7 @@ enum SampledSoundPackRenderer {
 
         let mean = envelope.reduce(0, +) / Float(max(envelope.count, 1))
         let maxValue = envelope.max() ?? 0
+        guard maxValue.isFinite, maxValue > 0.00001 else { return [] }
         let threshold = max(mean * 1.9, maxValue * 0.36)
         let minimumSpacing = max(240, Int(sampleRate * 0.028))
 
@@ -313,7 +286,7 @@ enum SampledSoundPackRenderer {
         let preRollFrames = max(32, Int(sampleRate * 0.0025))
         let sliceFrames = max(320, Int(sampleRate * 0.072))
         let unclampedStart = center - preRollFrames
-        let start = max(0, min(unclampedStart, max(samples.count - sliceFrames, 0)))
+        let start = max(0, unclampedStart)
         let end = min(samples.count, start + sliceFrames)
 
         guard end > start else {
@@ -378,13 +351,14 @@ enum SampledSoundPackRenderer {
             var scaled = sample * gain
 
             if outputIndex >= targetCount - fadeOutFrames {
-                let remaining = targetCount - outputIndex
+                let remaining = targetCount - 1 - outputIndex
                 scaled *= Float(max(remaining, 0)) / Float(max(fadeOutFrames, 1))
             }
 
             outputChannel[outputIndex] = max(-0.98, min(0.98, scaled))
         }
 
+        guard (0..<targetCount).contains(where: { abs(outputChannel[$0]) > 0.00001 }) else { return nil }
         return output
     }
 
@@ -423,19 +397,5 @@ enum SampledSoundPackRenderer {
             result ^= UInt64(byte)
             result &*= 1099511628211
         }
-    }
-}
-
-private final class ClackinatorCoreBundleLocator {}
-
-private extension Bundle {
-    static var keyTokCore: Bundle {
-        Bundle(for: ClackinatorCoreBundleLocator.self)
-    }
-
-    func resourceURL(named fileName: String) -> URL? {
-        let resourceName = (fileName as NSString).deletingPathExtension
-        let resourceExtension = (fileName as NSString).pathExtension
-        return url(forResource: resourceName, withExtension: resourceExtension.isEmpty ? nil : resourceExtension)
     }
 }

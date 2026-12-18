@@ -8,7 +8,7 @@ public enum KeyboardPermissionStatus: String, Sendable {
     public var title: String {
         switch self {
         case .unknown:
-            return "Keyboard Access Needed"
+            return "Optional Keyboard Access"
         case .denied:
             return "Keyboard Access Denied"
         case .granted:
@@ -19,11 +19,11 @@ public enum KeyboardPermissionStatus: String, Sendable {
     public var summary: String {
         switch self {
         case .unknown:
-            return "Grant keyboard listening access so Clackinator can react to typing across your Mac."
+            return "You can preview sounds without access."
         case .denied:
-            return "Clackinator can only react inside its own window until keyboard listening access is restored."
+            return "Local only. After enabling access, reopen Clackinator if macOS asks."
         case .granted:
-            return "Global key listening is active."
+            return "Input Monitoring is allowed."
         }
     }
 }

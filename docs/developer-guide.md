@@ -74,3 +74,16 @@ Focus new tests on pure core behavior. Avoid depending on system permissions or 
 ## Release references
 
 Use [release.md](release.md) for direct packaging and Homebrew cask flow. Use [app-store-validation.md](app-store-validation.md) for the App Store channel.
+
+### Recovery checks
+
+Install xcodeproj 1.27.0. Regeneration uses stable project identifiers. After regenerating twice, verify that the second pass changes nothing.
+
+On a Mac with audio output, run the live mixer test along with the suite. It uses synthetic key events at low volume. No microphone, permission grant or text input is needed.
+
+```sh
+TEST_RUNNER_CLACK_LIVE_AUDIO=1 xcodebuild -project Clackinator.xcodeproj \
+  -scheme ClackinatorDirect -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO test
+```
+
+The test stops the real engine, invokes the normal playback path, simulates the configuration-change notification, saturates the pool with 100 presses and checks for nonzero mixer samples. Another test posts the workspace wake notification and simulates permission changes. These checks complement the [signed Mac checklist](app-store-validation.md). Also try switching physical outputs during playback, resuming after actual sleep, and quitting while a preview is playing.

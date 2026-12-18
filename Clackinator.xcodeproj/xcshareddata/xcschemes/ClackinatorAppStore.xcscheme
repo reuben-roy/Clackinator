@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "29DB365A7382032B09F01E6B"
+               BlueprintIdentifier = "6DCF607832F0F316828D094D22182BE1"
                BuildableName = "ClackinatorCore.framework"
                BlueprintName = "ClackinatorCore"
                ReferencedContainer = "container:Clackinator.xcodeproj">
@@ -28,7 +28,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "621926D941F6F8FCD364939B"
+               BlueprintIdentifier = "0333B195C5E1D954963D6650AB5BF831"
                BuildableName = "Clackinator.app"
                BlueprintName = "ClackinatorAppStore"
                ReferencedContainer = "container:Clackinator.xcodeproj">
@@ -44,7 +44,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "621926D941F6F8FCD364939B"
+            BlueprintIdentifier = "0333B195C5E1D954963D6650AB5BF831"
             BuildableName = "Clackinator.app"
             BlueprintName = "ClackinatorAppStore"
             ReferencedContainer = "container:Clackinator.xcodeproj">
@@ -67,7 +67,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "621926D941F6F8FCD364939B"
+            BlueprintIdentifier = "0333B195C5E1D954963D6650AB5BF831"
             BuildableName = "Clackinator.app"
             BlueprintName = "ClackinatorAppStore"
             ReferencedContainer = "container:Clackinator.xcodeproj">
@@ -84,7 +84,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "621926D941F6F8FCD364939B"
+            BlueprintIdentifier = "0333B195C5E1D954963D6650AB5BF831"
             BuildableName = "Clackinator.app"
             BlueprintName = "ClackinatorAppStore"
             ReferencedContainer = "container:Clackinator.xcodeproj">

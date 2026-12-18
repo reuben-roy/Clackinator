@@ -2,6 +2,16 @@ import XCTest
 @testable import ClackinatorCore
 
 final class SampledSoundPackRendererTests: XCTestCase {
+    @MainActor
+    func testSilentRecordingCannotBecomeASilentPack() throws {
+        let directory = try AudioTestSupport.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = try AudioTestSupport.makeTransientWAV(in: directory, transientFrames: [])
+        let catalog = SoundPackCatalog(customStore: CustomSoundPackStore(baseURL: directory))
+        XCTAssertThrowsError(try catalog.importPack(from: file))
+        XCTAssertTrue(catalog.availableCustomPacks.isEmpty)
+    }
+
     func testTransientFallbackStillCreatesUsableSamples() throws {
         let directory = try AudioTestSupport.temporaryDirectory()
         let sourceURL = try AudioTestSupport.makeTransientWAV(

@@ -26,8 +26,7 @@ public final class KeyboardPermissionManager: KeyboardPermissionManaging {
 
     public func openSystemSettings() {
         let candidates = [
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
         ]
 
         for candidate in candidates {
