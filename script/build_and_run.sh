@@ -47,7 +47,7 @@ case "$MODE" in
     ;;
   --verify|verify)
     build_app
-    "$APP_BINARY" --verify
+    LLVM_PROFILE_FILE="$DERIVED_DATA_PATH/verify.profraw" "$APP_BINARY" --verify
     ;;
   *)
     echo "usage: $0 [run|--debug|--logs|--telemetry|--verify]" >&2

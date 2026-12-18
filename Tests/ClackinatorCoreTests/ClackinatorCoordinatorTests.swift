@@ -180,7 +180,14 @@ final class ClackinatorCoordinatorTests: XCTestCase {
         playback.setMasterVolume(0.035)
         let press = KeyEvent(keyCode: 49, phase: .down, isRepeat: false, modifiers: [], timestamp: 0)
         let repeated = KeyEvent(keyCode: 49, phase: .down, isRepeat: true, modifiers: [], timestamp: 0)
+        playback.startEngine = { _ in throw CocoaError(.fileReadUnknown) }
+        XCTAssertFalse(playback.play(press))
+        XCTAssertTrue(playback.failed)
+        playback.startEngine = { try $0.start() }
+        XCTAssertFalse(playback.play(press))
+        try await Task.sleep(for: .milliseconds(1100))
         XCTAssertTrue(playback.play(press))
+        XCTAssertFalse(playback.failed)
         let original = try XCTUnwrap(playback.engine)
         original.stop()
         XCTAssertTrue(playback.play(press))

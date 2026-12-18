@@ -73,6 +73,12 @@ Run tests from Xcode or through `xcodebuild` against the generated project. Unit
 
 Focus new tests on pure core behavior. Avoid depending on system permissions or real keyboard events in unit tests.
 
+### Single-instance checks
+
+Run `python3 script/verify_instances.py` from the repository root in a logged-in Mac session. It briefly shows a QA menu label. The disposable apps use unique bundle identifiers and the production launch code. The fixture has no keyboard listener, updater or login manager. It tests clean launches, duplicate and mixed launches, six simultaneous copies, reopen delivery, preview restrictions and a replacement during shutdown. Only the child processes started by the test are stopped.
+
+The default run checks ad hoc startup rejection and exercises election separately. With a local development identity, run `CLACK_PROBE_IDENTITY="Apple Development" python3 script/verify_instances.py` to test the signed entry point with and without App Sandbox. To check real login behavior, use a separate test account with the signed app. Enable launch at login, sign out and back in, then verify one icon, no unexpected Settings window, and Settings reopening from Finder.
+
 ## Release references
 
 Use [release.md](release.md) for direct packaging and Homebrew cask flow. Use [app-store-validation.md](app-store-validation.md) for the App Store channel.
@@ -88,4 +94,4 @@ TEST_RUNNER_CLACK_LIVE_AUDIO=1 xcodebuild -project Clackinator.xcodeproj \
   -scheme ClackinatorDirect -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO test
 ```
 
-The test stops the real engine, invokes the normal playback path, simulates the configuration-change notification, saturates the pool with 100 presses and checks for nonzero mixer samples. Another test posts the workspace wake notification and simulates permission changes. These checks complement the [signed Mac checklist](app-store-validation.md). Also try switching physical outputs during playback, resuming after actual sleep, and quitting while a preview is playing.
+The test stops the real engine, invokes the normal playback path, simulates the configuration-change notification, saturates the pool with 100 presses and checks each built-in sound on a fresh mixer for nonzero samples. Another test posts the workspace wake notification and simulates permission changes. These checks complement the [signed Mac checklist](app-store-validation.md). Also try switching physical outputs during playback, resuming after actual sleep, and quitting while a preview is playing.
